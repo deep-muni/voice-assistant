@@ -1,0 +1,29 @@
+#!/bin/sh
+# Installs the packages, the speech models, the jarvis command and the background service. Safe to run again.
+set -e
+cd "$(dirname "$(dirname "$(readlink -f "$0")")")"
+root=$PWD
+releases=https://github.com/k2-fsa/sherpa-onnx/releases/download
+
+uv sync
+
+mkdir -p models
+fetch_model() {
+  [ -d "models/$2" ] && return
+  echo "Downloading $2…"
+  curl -fL --progress-bar "$releases/$1/$2.tar.bz2" -o "models/$2.part"
+  tar -xjf "models/$2.part" -C models
+  rm "models/$2.part"
+}
+fetch_model asr-models sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8
+fetch_model tts-models vits-piper-en_GB-alan-medium
+[ -f models/silero_vad.onnx ] || curl -fL --progress-bar "$releases/asr-models/silero_vad.onnx" -o models/silero_vad.onnx
+
+mkdir -p "$HOME/.local/bin" "$HOME/.config/systemd/user"
+ln -sf "$root/bin/jarvis" "$HOME/.local/bin/jarvis"
+sed "s|@ROOT@|$root|" jarvis.service > "$HOME/.config/systemd/user/jarvis.service.new"
+rm -f "$HOME/.config/systemd/user/jarvis.service"
+mv "$HOME/.config/systemd/user/jarvis.service.new" "$HOME/.config/systemd/user/jarvis.service"
+systemctl --user daemon-reload
+systemctl --user enable jarvis
+echo "Ready. Start it with: jarvis start"
