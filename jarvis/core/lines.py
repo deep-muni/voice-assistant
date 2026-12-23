@@ -1,0 +1,10 @@
+"""The assistant's usual sentences."""
+GREETING = "Yes, sir?"
+FAREWELL = "Very good, sir."
+CHECKING = "One moment, sir."
+GO_ON = "Go on, sir."
+STILL_WORKING = "Still on it, sir."
+UNAVAILABLE = "I'm sorry, sir. I couldn't get an answer just now."
+NOT_UNDERSTOOD = "I'm not sure what you'd like me to do, sir."
+TROUBLE = "Something went wrong there, sir. Please try once more."
+USUAL_LINES = (GREETING, FAREWELL, UNAVAILABLE, CHECKING, GO_ON, STILL_WORKING)
