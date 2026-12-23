@@ -1,0 +1,33 @@
+wake_word = "Jarvis"
+
+voice = "en-GB-RyanNeural"
+rate = "+0%"
+pitch = "+0Hz"
+# false always uses the British voice on this laptop: never waits for the internet, and replies stay private.
+prefer_online_voice = true
+
+# A conversation ends after this much quiet; say the wake word to start another.
+conversation_timeout_seconds = 20
+
+# Jarvis pauses while another app uses the microphone, such as a call. Screen recorders listed here do not pause it.
+recording_apps = ["obs64.exe", "Microsoft.ScreenSketch", "Clipchamp", "XboxGamingOverlay", "GameBar", "ScreenRec", "ShareX", "Loom", "Camtasia"]
+
+# Only for the spoken notices of Claude Code sessions: turns shorter than this stay silent.
+min_turn_seconds = 20
+# "HH:MM"; leave both empty for no quiet hours.
+quiet_start = ""
+quiet_end = ""
+
+# Examples. Put your own [work] in config.local.toml, which git ignores; anything there replaces what is here.
+[work]
+repositories_dir = "~/projects"
+main_repository = "Example"
+azure_organisation = "https://dev.azure.com/example"
+azure_project = "Example"
+usual_servers = ["server", "client"]
+
+# What you can ask to start, and the shell command that starts it.
+[work.servers]
+server = "start-example-server"
+client = "start-example-client"
+docker = "start-example-docker"
