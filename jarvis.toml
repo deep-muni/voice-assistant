@@ -36,6 +36,8 @@ models = "models"
 online = "en-GB-RyanNeural"
 # The Python that reaches the online voice; bin/setup installs it. A relative path starts at the jarvis program.
 python = "python/bin/python"
+# true also writes what you ask and what Jarvis answers to jarvis.log, to find out what goes wrong. Turn it off again after.
+log_words = false
 # Jarvis does not listen while another app uses the microphone, such as a call. These apps don't count.
 # msrdc.exe is WSL itself.
 not_calls = ["msrdc.exe", "obs64.exe", "Microsoft.ScreenSketch", "Clipchamp", "XboxGamingOverlay", "GameBar", "ScreenRec", "ShareX", "Loom", "Camtasia"]

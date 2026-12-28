@@ -1,9 +1,12 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -115,5 +118,21 @@ func TestClosingJarvisIsNotAFailure(t *testing.T) {
 	presses <- screen.Press{Did: "close"}
 	if err := d.session().follow(t.Context(), presses); err != nil {
 		t.Errorf("got %v", err)
+	}
+}
+
+func TestWordsAreLoggedOnlyWhenAskedFor(t *testing.T) {
+	usual := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(usual) })
+	for _, logsWords := range []bool{false, true} {
+		var log bytes.Buffer
+		slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+		var d desk
+		session := d.session()
+		session.logsWords = logsWords
+		session.carryOut(t.Context(), "open notepad")
+		if !strings.Contains(log.String(), "worked=") || strings.Contains(log.String(), "notepad") != logsWords {
+			t.Errorf("log words %t: wrote %s", logsWords, &log)
+		}
 	}
 }

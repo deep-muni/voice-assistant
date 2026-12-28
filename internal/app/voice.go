@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"path/filepath"
 	"slices"
 	"time"
@@ -38,6 +39,7 @@ func converseAloud(ctx context.Context, settings voiceSettings, folder string, h
 	}
 	defer window.Close()
 	session := newSession(jarvis, window.Show)
+	session.logsWords = settings.LogWords
 	conversation := &voice.Conversation{
 		Name:       settings.Name,
 		StaysAwake: time.Duration(settings.StaysAwakeSeconds) * time.Second,
@@ -55,6 +57,7 @@ func converseAloud(ctx context.Context, settings voiceSettings, folder string, h
 		defer cancel()
 		closed <- session.follow(ctx, window.Presses())
 	}()
+	slog.Info("listening")
 	fmt.Printf("Say %q and what you want. Ctrl+C ends.\n", settings.Name)
 	if err := listen(ctx, cancel, conversation); err != nil {
 		return err
@@ -119,10 +122,12 @@ type mouth struct {
 }
 
 func (m mouth) Say(ctx context.Context, text string) error {
+	started := time.Now()
 	spoken, err := m.voice.Speak(ctx, text)
 	if err != nil {
 		return err
 	}
+	slog.Info("speaks", "after", time.Since(started).Round(time.Millisecond))
 	m.says(text)
 	defer m.says("")
 	ctx, stop := context.WithCancel(ctx)

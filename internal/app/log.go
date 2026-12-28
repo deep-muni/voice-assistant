@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"runtime/debug"
 )
 
 const largestLog = 5 << 20
@@ -16,6 +17,11 @@ func logTo(path string) (closeLog func(), err error) {
 	}
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
+		return nil, err
+	}
+	// In the background nobody sees the terminal, so what a crash prints goes to the log too.
+	if err := debug.SetCrashOutput(file, debug.CrashOptions{}); err != nil {
+		file.Close()
 		return nil, err
 	}
 	slog.SetDefault(slog.New(slog.NewTextHandler(file, nil)))

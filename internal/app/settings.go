@@ -22,6 +22,7 @@ type voiceSettings struct {
 	Models            string   `toml:"models"`
 	Online            string   `toml:"online"`
 	Python            string   `toml:"python"`
+	LogWords          bool     `toml:"log_words"`
 	NotCalls          []string `toml:"not_calls"`
 }
 

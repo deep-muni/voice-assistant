@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/deep-muni/voice-assistant/internal/assistant"
 	"github.com/deep-muni/voice-assistant/internal/screen"
@@ -26,6 +27,8 @@ type session struct {
 	board  *screen.Board
 	queue  *work.Queue
 	voice  listener
+	// logsWords also writes down what was asked and answered.
+	logsWords bool
 }
 
 func newSession(jarvis answerer, show func(screen.State)) *session {
@@ -36,6 +39,7 @@ func newSession(jarvis answerer, show func(screen.State)) *session {
 // carryOut returns what to say, which is nothing when the user stopped it.
 func (s *session) carryOut(ctx context.Context, request string) string {
 	var reply assistant.Reply
+	asked := time.Now()
 	err := s.queue.Do(ctx, request, func(ctx context.Context) bool {
 		reply = s.jarvis.Answer(ctx, request)
 		if ctx.Err() != nil {
@@ -47,8 +51,17 @@ func (s *session) carryOut(ctx context.Context, request string) string {
 	if err != nil {
 		return ""
 	}
+	s.log(request, reply, time.Since(asked))
 	fmt.Printf("You: %s\nJarvis: %s\n", request, reply.Text)
 	return reply.Text
+}
+
+func (s *session) log(request string, reply assistant.Reply, took time.Duration) {
+	details := []any{"worked", reply.Worked, "took", took.Round(time.Millisecond)}
+	if s.logsWords {
+		details = append(details, "request", request, "answer", reply.Text)
+	}
+	slog.Info("request answered", details...)
 }
 
 var errWindowLost = errors.New("the window disappeared")
