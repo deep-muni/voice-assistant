@@ -107,6 +107,7 @@ func (c *Conversation) hear(ctx context.Context, chunk []float32) (answered bool
 func (c *Conversation) attend(now Attention) {
 	if now != c.last {
 		c.last = now
+		slog.Info("attention", "now", now)
 		c.Attends(now)
 	}
 }
@@ -120,7 +121,11 @@ func (c *Conversation) isAwake() bool {
 // respond answers what is meant for Jarvis. What others say is not kept.
 func (c *Conversation) respond(ctx context.Context, sentence string) bool {
 	request, isAddressed := addressed(sentence, c.Name)
-	if sentence == "" || !isAddressed && !c.isAwake() {
+	if sentence == "" {
+		return false
+	}
+	if !isAddressed && !c.isAwake() {
+		slog.Info("ignored a sentence that did not start with its name")
 		return false
 	}
 	turn, end := c.startTurn(ctx)

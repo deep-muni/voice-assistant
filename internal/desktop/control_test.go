@@ -22,6 +22,11 @@ type computer struct {
 	volume        int
 	broken        error
 	windowsAfter  time.Time
+	// startsWith is the window an app shows once it has started, which takes startsIn.
+	startsWith Window
+	startsIn   time.Duration
+	startedAt  time.Time
+	keepsFront error
 }
 
 func (c *computer) Apps(_ context.Context, fresh bool) ([]App, error) {
@@ -32,15 +37,22 @@ func (c *computer) Apps(_ context.Context, fresh bool) ([]App, error) {
 }
 func (c *computer) Open(_ context.Context, app App) error {
 	c.opened = append(c.opened, app.Name)
+	c.startedAt = time.Now().Add(c.startsIn)
 	return c.broken
 }
 func (c *computer) Windows(context.Context) ([]Window, error) {
 	if time.Now().Before(c.windowsAfter) {
 		return nil, c.broken
 	}
+	if c.startsWith.ID != 0 && len(c.opened) > 0 && !time.Now().Before(c.startedAt) {
+		return append(slices.Clone(c.windows), c.startsWith), c.broken
+	}
 	return c.windows, c.broken
 }
 func (c *computer) BringToFront(_ context.Context, window Window) error {
+	if c.keepsFront != nil {
+		return c.keepsFront
+	}
 	c.front = window.ID
 	return c.broken
 }
@@ -66,10 +78,14 @@ func office() *computer {
 
 func do(t *testing.T, on *computer, command commands.Command) string {
 	t.Helper()
-	said, err := NewControl(on, map[string]string{"vs code": "Visual Studio Code"}).Do(context.Background(), command)
-	if err != nil {
-		t.Fatalf("%+v failed: %v", command, err)
-	}
+	var said string
+	synctest.Test(t, func(t *testing.T) {
+		var err error
+		said, err = NewControl(on, map[string]string{"vs code": "Visual Studio Code"}).Do(t.Context(), command)
+		if err != nil {
+			t.Fatalf("%+v failed: %v", command, err)
+		}
+	})
 	return said
 }
 
@@ -117,6 +133,46 @@ func TestAnUnknownAppIsReportedAsUnknown(t *testing.T) {
 	_, err := NewControl(office(), nil).Do(context.Background(), commands.Command{Kind: commands.OpenApp, Target: "my servers"})
 	if !errors.Is(err, ErrUnknownName) {
 		t.Errorf("got %v", err)
+	}
+}
+
+func TestAnOpenedAppComesInFrontOfTheOtherWindows(t *testing.T) {
+	pc := office()
+	pc.startsWith, pc.startsIn = Window{ID: 20, Title: "Untitled - Notepad", App: "Notepad"}, 3*time.Second
+	expectSaid(t, do(t, pc, commands.Command{Kind: commands.OpenApp, Target: "notepad"}), "Opening Notepad.")
+	expectFront(t, pc, 20)
+}
+
+func TestTheNewWindowOfAnAppIsPreferredOverItsOldOne(t *testing.T) {
+	pc := office()
+	pc.startsWith, pc.startsIn = Window{ID: 20, Title: "Meeting | Microsoft Teams", App: "ms-teams"}, time.Second
+	do(t, pc, commands.Command{Kind: commands.OpenApp, Target: "teams"})
+	expectFront(t, pc, 20)
+}
+
+func TestAnAppThatOnlyRunsOnceShowsTheWindowItHas(t *testing.T) {
+	pc := office()
+	do(t, pc, commands.Command{Kind: commands.OpenApp, Target: "teams"})
+	expectFront(t, pc, 10)
+}
+
+func TestANewWindowWithAnotherNameStillComesForward(t *testing.T) {
+	pc := office()
+	pc.startsWith = Window{ID: 20, Title: "deep@laptop: ~", App: "WindowsTerminal"}
+	do(t, pc, commands.Command{Kind: commands.OpenApp, Target: "notepad"})
+	expectFront(t, pc, 20)
+}
+
+func TestJarvisSaysWhenAnOpenedAppStaysBehind(t *testing.T) {
+	pc := office()
+	pc.startsWith, pc.keepsFront = Window{ID: 20, Title: "Untitled - Notepad"}, errors.New("refused")
+	expectSaid(t, do(t, pc, commands.Command{Kind: commands.OpenApp, Target: "notepad"}), "Notepad is open, but it stayed behind the other windows.")
+}
+
+func expectFront(t *testing.T, on *computer, want int64) {
+	t.Helper()
+	if on.front != want {
+		t.Errorf("window %d came forward, want %d", on.front, want)
 	}
 }
 

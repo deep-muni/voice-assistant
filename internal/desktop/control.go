@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -49,6 +51,8 @@ const (
 	// A window shows up a moment after its app is opened.
 	windowWait  = 5 * time.Second
 	windowCheck = 200 * time.Millisecond
+	// An app that was already running often shows the window it has instead of a new one.
+	ownWindowWait = 1500 * time.Millisecond
 )
 
 type Control struct {
@@ -87,11 +91,55 @@ func (c *Control) open(ctx context.Context, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	before, err := c.system.Windows(ctx)
+	if err != nil {
+		return "", err
+	}
 	if err := c.system.Open(ctx, app); err != nil {
 		return "", err
 	}
 	c.opened = time.Now()
+	window, appeared, err := c.windowOf(ctx, app, before)
+	if err != nil {
+		return "", err
+	}
+	if appeared {
+		// Systems keep a new window behind the others unless the person clicked to open it.
+		if err := c.system.BringToFront(ctx, window); err != nil {
+			slog.Warn("an opened app stayed behind the other windows", "app", app.Name, "error", err)
+			return app.Name + " is open, but it stayed behind the other windows.", nil
+		}
+	}
 	return "Opening " + app.Name + ".", nil
+}
+
+// windowOf waits for the window of an app that was just opened.
+func (c *Control) windowOf(ctx context.Context, app App, before []Window) (window Window, appeared bool, err error) {
+	for time.Since(c.opened) <= windowWait {
+		windows, err := c.system.Windows(ctx)
+		if err != nil {
+			return Window{}, false, err
+		}
+		isNew := func(window Window) bool {
+			return !slices.ContainsFunc(before, func(old Window) bool { return old.ID == window.ID })
+		}
+		isNamed := func(window Window) bool { return contains(window.Title+" "+window.App, strings.ToLower(app.Name)) }
+		choices := []func(Window) bool{func(window Window) bool { return isNew(window) && isNamed(window) }}
+		if time.Since(c.opened) >= ownWindowWait {
+			choices = append(choices, isNew, isNamed)
+		}
+		for _, fits := range choices {
+			if i := slices.IndexFunc(windows, fits); i >= 0 {
+				return windows[i], true, nil
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return Window{}, false, ctx.Err()
+		case <-time.After(windowCheck):
+		}
+	}
+	return Window{}, false, nil
 }
 
 // findApp reads the list again before giving up, because the app may have just been installed.
