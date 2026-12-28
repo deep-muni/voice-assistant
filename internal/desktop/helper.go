@@ -1,0 +1,195 @@
+package desktop
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os/exec"
+	"sync"
+	"time"
+)
+
+const answerWait = 15 * time.Second
+
+// Helper is the small program, written for one operating system, that does the actual work.
+// It gets one line of JSON for each request and answers with one line.
+type Helper struct {
+	command []string
+
+	mu      sync.Mutex
+	running *process
+	lastID  int
+}
+
+type process struct {
+	command *exec.Cmd
+	input   io.WriteCloser
+	answers chan reply
+}
+
+type request struct {
+	ID     int    `json:"id"`
+	Action string `json:"action"`
+	App    string `json:"app,omitempty"`
+	Window int64  `json:"window,omitempty"`
+	Value  string `json:"value,omitempty"`
+}
+
+type reply struct {
+	ID              int      `json:"id"`
+	Error           string   `json:"error"`
+	Apps            []App    `json:"apps"`
+	Windows         []Window `json:"windows"`
+	Volume          int      `json:"volume"`
+	MicrophoneUsers []string `json:"microphoneUsers"`
+}
+
+// NewHelper takes the command that starts the helper.
+func NewHelper(command ...string) *Helper {
+	return &Helper{command: command}
+}
+
+func (h *Helper) Apps(ctx context.Context, fresh bool) ([]App, error) {
+	value := ""
+	if fresh {
+		value = "fresh"
+	}
+	answer, err := h.ask(ctx, request{Action: "apps", Value: value})
+	return answer.Apps, err
+}
+
+func (h *Helper) Open(ctx context.Context, app App) error {
+	_, err := h.ask(ctx, request{Action: "open", App: app.ID})
+	return err
+}
+
+func (h *Helper) Windows(ctx context.Context) ([]Window, error) {
+	answer, err := h.ask(ctx, request{Action: "windows"})
+	return answer.Windows, err
+}
+
+func (h *Helper) BringToFront(ctx context.Context, window Window) error {
+	_, err := h.ask(ctx, request{Action: "front", Window: window.ID})
+	return err
+}
+
+func (h *Helper) Arrange(ctx context.Context, window Window, place string) error {
+	_, err := h.ask(ctx, request{Action: "arrange", Window: window.ID, Value: place})
+	return err
+}
+
+func (h *Helper) SwitchDesktop(ctx context.Context, direction string) error {
+	_, err := h.ask(ctx, request{Action: "desktop", Value: direction})
+	return err
+}
+
+func (h *Helper) ChangeVolume(ctx context.Context, change string) (int, error) {
+	answer, err := h.ask(ctx, request{Action: "volume", Value: change})
+	return answer.Volume, err
+}
+
+// MicrophoneUsers names the apps that are recording right now.
+func (h *Helper) MicrophoneUsers(ctx context.Context) ([]string, error) {
+	answer, err := h.ask(ctx, request{Action: "microphone"})
+	return answer.MicrophoneUsers, err
+}
+
+// Start gets the helper ready, so the first request does not wait for it.
+func (h *Helper) Start() error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.start()
+}
+
+func (h *Helper) Close() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.stop()
+}
+
+// ask never repeats a request: doing something twice is worse than saying it failed.
+func (h *Helper) ask(ctx context.Context, question request) (reply, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if err := h.start(); err != nil {
+		return reply{}, err
+	}
+	h.lastID++
+	question.ID = h.lastID
+	line, err := json.Marshal(question)
+	if err != nil {
+		return reply{}, err
+	}
+	if _, err := h.running.input.Write(append(line, '\n')); err != nil {
+		h.stop()
+		return reply{}, fmt.Errorf("desktop helper, %s: %w", question.Action, err)
+	}
+	return h.answer(ctx, question)
+}
+
+func (h *Helper) answer(ctx context.Context, question request) (reply, error) {
+	ctx, cancel := context.WithTimeout(ctx, answerWait)
+	defer cancel()
+	select {
+	case answer, open := <-h.running.answers:
+		if !open || answer.ID != question.ID {
+			h.stop()
+			return reply{}, fmt.Errorf("desktop helper, %s: it stopped unexpectedly", question.Action)
+		}
+		if answer.Error != "" {
+			return reply{}, errors.New(answer.Error)
+		}
+		return answer, nil
+	case <-ctx.Done():
+		h.stop()
+		return reply{}, fmt.Errorf("desktop helper, %s: %w", question.Action, ctx.Err())
+	}
+}
+
+func (h *Helper) start() error {
+	if h.running != nil {
+		return nil
+	}
+	command := exec.Command(h.command[0], h.command[1:]...)
+	input, err := command.StdinPipe()
+	if err != nil {
+		return err
+	}
+	output, err := command.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := command.Start(); err != nil {
+		return fmt.Errorf("start the desktop helper: %w", err)
+	}
+	h.running = &process{command: command, input: input, answers: make(chan reply, 1)}
+	go read(output, h.running)
+	return nil
+}
+
+func (h *Helper) stop() {
+	if h.running == nil {
+		return
+	}
+	h.running.input.Close()
+	// It may have ended already, which is what we want.
+	_ = h.running.command.Process.Kill()
+	h.running = nil
+}
+
+func read(output io.Reader, from *process) {
+	defer close(from.answers)
+	decoder := json.NewDecoder(bufio.NewReader(output))
+	for {
+		var answer reply
+		if decoder.Decode(&answer) != nil {
+			// Waiting frees the process; how it ended is already reported by the closed channel.
+			_ = from.command.Wait()
+			return
+		}
+		from.answers <- answer
+	}
+}
