@@ -7,6 +7,7 @@ internal static class Actions
     {
         ["apps"] = request => new Reply { Apps = InstalledApps.List(fresh: request.Value == "fresh") },
         ["open"] = request => Done(() => InstalledApps.Open(request.App)),
+        ["browse"] = request => Done(() => Browser.Open(request.Value)),
         ["windows"] = _ => new Reply { Windows = OpenWindows.List() },
         ["front"] = request => Done(() => OpenWindows.BringToFront((nint)request.Window)),
         ["arrange"] = request => Done(() => OpenWindows.Arrange((nint)request.Window, request.Value)),

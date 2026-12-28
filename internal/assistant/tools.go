@@ -14,16 +14,20 @@ type ability struct {
 	kind        commands.Kind
 	description string
 	targetField string
+	targetIs    string
 	valueField  string
 	values      []string
 }
 
+const theName = "The app's or website's name only"
+
 var abilities = map[string]ability{
-	"open_app":       {commands.OpenApp, "Open an app that is installed on this computer.", "name", "", nil},
-	"switch_to":      {commands.SwitchTo, "Bring a window that is already open to the front.", "name", "", nil},
-	"arrange_window": {commands.Arrange, "Move or resize one open window.", "name", "place", []string{"left", "right", "maximise", "minimise"}},
-	"switch_desktop": {commands.SwitchDesktop, "Go to the virtual desktop beside this one.", "", "direction", []string{"next", "previous"}},
-	"change_volume":  {commands.ChangeVolume, "Change the speaker volume.", "", "change", []string{"up", "down", "mute", "unmute"}},
+	"open_app":       {commands.OpenApp, "Open an app on this computer, or a website.", "name", theName, "", nil},
+	"switch_to":      {commands.SwitchTo, "Bring a window that is already open to the front.", "name", theName, "", nil},
+	"arrange_window": {commands.Arrange, "Move or resize one open window.", "name", theName, "place", []string{"left", "right", "maximise", "minimise"}},
+	"search_web":     {commands.SearchWeb, "Show search results in the browser. Use it for anything current, such as weather, news or prices.", "query", "What to search for", "site", []string{"google", "youtube", "wikipedia", "maps"}},
+	"switch_desktop": {commands.SwitchDesktop, "Go to the virtual desktop beside this one.", "", "", "direction", []string{"next", "previous"}},
+	"change_volume":  {commands.ChangeVolume, "Change the speaker volume.", "", "", "change", []string{"up", "down", "mute", "unmute"}},
 }
 
 func tools() []models.Tool {
@@ -42,7 +46,7 @@ func tools() []models.Tool {
 func (a ability) schema() map[string]any {
 	properties, required := map[string]any{}, []string{}
 	if a.targetField != "" {
-		properties[a.targetField] = map[string]any{"type": "string", "description": "The app's name only"}
+		properties[a.targetField] = map[string]any{"type": "string", "description": a.targetIs}
 		required = append(required, a.targetField)
 	}
 	if a.valueField != "" {

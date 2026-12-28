@@ -92,7 +92,7 @@ func serve(ctx context.Context, settings settings, folder string, chosen options
 		return err
 	}
 	defer helper.Close()
-	jarvis := assistant.New(desktop.NewControl(helper, settings.Nicknames), model, time.Now, settings.CallsYou)
+	jarvis := assistant.New(desktop.NewControl(helper, settings.Nicknames, settings.Websites), model, time.Now, settings.CallsYou)
 	switch {
 	case chosen.voice:
 		return converseAloud(ctx, settings.Voice, assistant.Address("Yes?", settings.CallsYou), folder, helper, jarvis, append(command, "window"))

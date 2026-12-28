@@ -106,3 +106,27 @@ func TestNothingIsDoneWhenOnlyPartOfARequestIsClear(t *testing.T) {
 func TestALongChainOfCommandsIsLeftToTheModel(t *testing.T) {
 	expectNotUnderstood(t, "mute, unmute, mute, unmute, mute, unmute")
 }
+
+func TestTheWebCanBeSearched(t *testing.T) {
+	expect(t, "Search for flights to Goa.", Command{Kind: SearchWeb, Target: "flights to goa", Value: "google"})
+	expect(t, "google salt and pepper chicken", Command{Kind: SearchWeb, Target: "salt and pepper chicken", Value: "google"})
+	expect(t, "search the web for a good laptop", Command{Kind: SearchWeb, Target: "a good laptop", Value: "google"})
+	expect(t, "Look up Ada Lovelace on Wikipedia", Command{Kind: SearchWeb, Target: "ada lovelace", Value: "wikipedia"})
+}
+
+func TestVideosAreFoundOnYouTube(t *testing.T) {
+	want := Command{Kind: SearchWeb, Target: "lofi music", Value: "youtube"}
+	expect(t, "play lofi music", want)
+	expect(t, "Uh, can you open YouTube with lofi music?", want)
+	expect(t, "open YouTube and search for lofi music", want)
+	expect(t, "play lofi music on YouTube", want)
+}
+
+func TestTheWeatherIsLookedUp(t *testing.T) {
+	expect(t, "What what is the temperature in Mumbai right now?", Command{Kind: SearchWeb, Target: "temperature in mumbai", Value: "google"})
+	expect(t, "how's the weather", Command{Kind: SearchWeb, Target: "weather", Value: "google"})
+}
+
+func TestASearchCanBeOneOfSeveralCommands(t *testing.T) {
+	expect(t, "search for pizza and open notepad", Command{Kind: SearchWeb, Target: "pizza", Value: "google"}, Command{Kind: OpenApp, Target: "notepad"})
+}

@@ -66,6 +66,11 @@ func (h *Helper) Open(ctx context.Context, app App) error {
 	return err
 }
 
+func (h *Helper) Browse(ctx context.Context, address string) error {
+	_, err := h.ask(ctx, request{Action: "browse", Value: address})
+	return err
+}
+
 func (h *Helper) Windows(ctx context.Context) ([]Window, error) {
 	answer, err := h.ask(ctx, request{Action: "windows"})
 	return answer.Windows, err

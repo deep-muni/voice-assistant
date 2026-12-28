@@ -30,6 +30,7 @@ type Window struct {
 type System interface {
 	Apps(ctx context.Context, fresh bool) ([]App, error)
 	Open(ctx context.Context, app App) error
+	Browse(ctx context.Context, address string) error
 	Windows(ctx context.Context) ([]Window, error)
 	BringToFront(ctx context.Context, window Window) error
 	Arrange(ctx context.Context, window Window, place string) error
@@ -58,12 +59,14 @@ const (
 type Control struct {
 	system    System
 	nicknames map[string]string
+	websites  map[string]Website
 	opened    time.Time
 }
 
-// NewControl takes the names a person uses for apps, such as "vs code" for "visual studio code".
-func NewControl(system System, nicknames map[string]string) *Control {
-	return &Control{system: system, nicknames: nicknames}
+// NewControl takes the names a person uses for apps, such as "vs code" for "visual studio code",
+// and the websites that can be opened by name.
+func NewControl(system System, nicknames map[string]string, websites map[string]Website) *Control {
+	return &Control{system: system, nicknames: nicknames, websites: websites}
 }
 
 // Do carries out the command and returns what to say about it.
@@ -71,6 +74,8 @@ func (c *Control) Do(ctx context.Context, command commands.Command) (string, err
 	switch command.Kind {
 	case commands.OpenApp:
 		return c.open(ctx, command.Target)
+	case commands.SearchWeb:
+		return c.searchWeb(ctx, command.Target, command.Value)
 	case commands.SwitchTo:
 		return c.switchTo(ctx, command.Target)
 	case commands.Arrange:
@@ -87,6 +92,9 @@ func (c *Control) Do(ctx context.Context, command commands.Command) (string, err
 }
 
 func (c *Control) open(ctx context.Context, name string) (string, error) {
+	if said, isWebsite, err := c.openWebsite(ctx, name); isWebsite || err != nil {
+		return said, err
+	}
 	app, err := c.findApp(ctx, name)
 	if err != nil {
 		return "", err
@@ -99,22 +107,32 @@ func (c *Control) open(ctx context.Context, name string) (string, error) {
 		return "", err
 	}
 	c.opened = time.Now()
-	window, appeared, err := c.windowOf(ctx, app, before)
+	inFront, err := c.show(ctx, app.Name, before)
 	if err != nil {
 		return "", err
 	}
-	if appeared {
-		// Systems keep a new window behind the others unless the person clicked to open it.
-		if err := c.system.BringToFront(ctx, window); err != nil {
-			slog.Warn("an opened app stayed behind the other windows", "app", app.Name, "error", err)
-			return app.Name + " is open, but it stayed behind the other windows.", nil
-		}
+	if !inFront {
+		return app.Name + " is open, but it stayed behind the other windows.", nil
 	}
 	return "Opening " + app.Name + ".", nil
 }
 
-// windowOf waits for the window of an app that was just opened.
-func (c *Control) windowOf(ctx context.Context, app App, before []Window) (window Window, appeared bool, err error) {
+// show brings forward the window of what was just opened, because systems keep a new window behind the others unless the
+// person clicked to open it.
+func (c *Control) show(ctx context.Context, name string, before []Window) (inFront bool, err error) {
+	window, appeared, err := c.windowOf(ctx, name, before)
+	if err != nil || !appeared {
+		return true, err
+	}
+	if err := c.system.BringToFront(ctx, window); err != nil {
+		slog.Warn("what was opened stayed behind the other windows", "name", name, "error", err)
+		return false, nil
+	}
+	return true, nil
+}
+
+// windowOf waits for the window of an app or website that was just opened.
+func (c *Control) windowOf(ctx context.Context, name string, before []Window) (window Window, appeared bool, err error) {
 	for time.Since(c.opened) <= windowWait {
 		windows, err := c.system.Windows(ctx)
 		if err != nil {
@@ -123,7 +141,7 @@ func (c *Control) windowOf(ctx context.Context, app App, before []Window) (windo
 		isNew := func(window Window) bool {
 			return !slices.ContainsFunc(before, func(old Window) bool { return old.ID == window.ID })
 		}
-		isNamed := func(window Window) bool { return contains(window.Title+" "+window.App, strings.ToLower(app.Name)) }
+		isNamed := func(window Window) bool { return contains(window.Title+" "+window.App, strings.ToLower(name)) }
 		choices := []func(Window) bool{func(window Window) bool { return isNew(window) && isNamed(window) }}
 		if time.Since(c.opened) >= ownWindowWait {
 			choices = append(choices, isNew, isNamed)

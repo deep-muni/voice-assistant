@@ -5,16 +5,18 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/deep-muni/voice-assistant/internal/desktop"
 	"github.com/deep-muni/voice-assistant/internal/models"
 )
 
 type settings struct {
-	CallsYou  string                    `toml:"calls_you"`
-	Models    map[string]models.Setting `toml:"models"`
-	Jobs      jobs                      `toml:"jobs"`
-	Nicknames map[string]string         `toml:"nicknames"`
-	Windows   windows                   `toml:"windows"`
-	Voice     voiceSettings             `toml:"voice"`
+	CallsYou  string                     `toml:"calls_you"`
+	Models    map[string]models.Setting  `toml:"models"`
+	Jobs      jobs                       `toml:"jobs"`
+	Nicknames map[string]string          `toml:"nicknames"`
+	Websites  map[string]desktop.Website `toml:"websites"`
+	Windows   windows                    `toml:"windows"`
+	Voice     voiceSettings              `toml:"voice"`
 }
 
 type voiceSettings struct {

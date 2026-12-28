@@ -11,6 +11,7 @@ type Kind string
 const (
 	OpenApp       Kind = "open app"
 	SwitchTo      Kind = "switch to window"
+	SearchWeb     Kind = "search the web"
 	Arrange       Kind = "arrange window"
 	SwitchDesktop Kind = "switch desktop"
 	ChangeVolume  Kind = "change volume"
@@ -22,7 +23,8 @@ const (
 // ThisWindow is the target of requests such as "maximise this".
 const ThisWindow = ""
 
-// Command is one thing to do. Target names an app or window; Value says how, such as "left" or "up".
+// Command is one thing to do. Target names an app, a window or what to search for; Value says how or where, such as
+// "left", "up" or "youtube".
 type Command struct {
 	Kind   Kind
 	Target string
@@ -32,17 +34,23 @@ type Command struct {
 const (
 	longestName  = 4
 	mostCommands = 5
+
+	// usualSearch is the website that is searched when the user names none.
+	usualSearch = "google"
+	videoSearch = "youtube"
+	searchable  = `(google|youtube|wikipedia|maps|github|amazon)`
 )
 
 var (
-	politeStart = regexp.MustCompile(`^(?:(?:hey|hi|ok|okay|so|and|now|please|jarvis|(?:can|could|would|will) you|i want you to|i'd like you to|let's)[\s,]+)+`)
-	politeEnd   = regexp.MustCompile(`(?:[\s,]+(?:please|now|for me|jarvis|thanks|thank you|sir))+$`)
+	politeStart = regexp.MustCompile(`^(?:(?:hey|hi|ok|okay|so|uh|um|well|and|now|please|jarvis|(?:can|could|would|will) you|i want you to|i'd like you to|let's)[\s,]+)+`)
+	politeEnd   = regexp.MustCompile(`(?:[\s,]+(?:please|right now|now|for me|jarvis|thanks|thank you|sir))+$`)
 	punctuation = regexp.MustCompile(`[.?!]+$`)
 	spaces      = regexp.MustCompile(`\s+`)
 	article     = regexp.MustCompile(`^(?:the|my|a|an) `)
 	appWord     = regexp.MustCompile(` (?:app|application|window|program)$`)
 	pointing    = regexp.MustCompile(`^(?:this|it|that|this one|current|the window|window)$`)
 	joining     = regexp.MustCompile(`(?:,\s*)?\b(?:and then|and|then)\b\s*|,\s*`)
+	anotherAsk  = regexp.MustCompile(`\b(?:and|then) (?:open|close|play|search|put|mute|unmute|switch|go to|maximi[sz]e|minimi[sz]e)\b`)
 	severalAsks = regexp.MustCompile(`\b(?:and|then|but|if|when|after|before)\b`)
 )
 
@@ -71,6 +79,15 @@ var rules = []rule{
 	{regexp.MustCompile(`^(?:put|move|snap) (.+?) (?:on|to) (?:the )?(left|right)(?: side| half)?$`), func(words []string) Command {
 		return Command{Kind: Arrange, Target: words[1], Value: words[2]}
 	}},
+	{regexp.MustCompile(`^(?:open (?:up )?|search |go to )(?:on )?` + searchable + ` (?:with|for|(?:and|to) (?:search(?: for)?|play|find|look up)) (.+)$`), func(words []string) Command {
+		return Command{Kind: SearchWeb, Target: words[2], Value: words[1]}
+	}},
+	{regexp.MustCompile(`^(?:search(?: for)?|look up|find|play|show me) (.+) (?:on|in) ` + searchable + `$`), func(words []string) Command {
+		return Command{Kind: SearchWeb, Target: words[1], Value: words[2]}
+	}},
+	{regexp.MustCompile(`^(?:google|look up|search (?:(?:the )?(?:web|internet) |online )?(?:for )?)\s*(.+)$`), search(usualSearch)},
+	{regexp.MustCompile(`^(?:what(?:'s| is|) |how(?:'s| is) |tell me |show me )?(?:the )?((?:current )?(?:weather|temperature|forecast|news)\b.*)$`), search(usualSearch)},
+	{regexp.MustCompile(`^play (.+)$`), search(videoSearch)},
 	{regexp.MustCompile(`^(?:switch to|go to|focus on|focus|bring up|show me|show) (.+)$`), target(SwitchTo)},
 	{regexp.MustCompile(`^(?:open up|open|launch|start|run) (.+)$`), target(OpenApp)},
 }
@@ -107,6 +124,9 @@ func understandOne(sentence, it string) (Command, bool) {
 			continue
 		}
 		command := rule.build(words)
+		if command.Kind == SearchWeb && anotherAsk.MatchString(command.Target) {
+			return Command{}, false
+		}
 		if needsTarget(command.Kind) {
 			name, clear := targetName(command.Target)
 			if name == ThisWindow {
@@ -126,8 +146,17 @@ func tidy(sentence string) string {
 	text := strings.ToLower(strings.ReplaceAll(sentence, "’", "'"))
 	text = spaces.ReplaceAllString(strings.TrimSpace(text), " ")
 	text = punctuation.ReplaceAllString(text, "")
-	text = politeStart.ReplaceAllString(text+" ", "")
+	text = withoutStutter(politeStart.ReplaceAllString(text+" ", ""))
 	return politeEnd.ReplaceAllString(strings.TrimSpace(text), "")
+}
+
+// withoutStutter turns "what what is" into "what is".
+func withoutStutter(text string) string {
+	first, rest, _ := strings.Cut(text, " ")
+	if strings.HasPrefix(rest, first+" ") {
+		return rest
+	}
+	return text
 }
 
 // targetName rejects anything longer or more involved than a name; that needs real understanding.
@@ -145,6 +174,10 @@ func needsTarget(kind Kind) bool {
 
 func always(command Command) func([]string) Command {
 	return func([]string) Command { return command }
+}
+
+func search(site string) func([]string) Command {
+	return func(words []string) Command { return Command{Kind: SearchWeb, Target: words[1], Value: site} }
 }
 
 func target(kind Kind) func([]string) Command {

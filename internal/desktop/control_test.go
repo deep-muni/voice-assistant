@@ -27,6 +27,7 @@ type computer struct {
 	startsIn   time.Duration
 	startedAt  time.Time
 	keepsFront error
+	browsed    []string
 }
 
 func (c *computer) Apps(_ context.Context, fresh bool) ([]App, error) {
@@ -38,6 +39,10 @@ func (c *computer) Apps(_ context.Context, fresh bool) ([]App, error) {
 func (c *computer) Open(_ context.Context, app App) error {
 	c.opened = append(c.opened, app.Name)
 	c.startedAt = time.Now().Add(c.startsIn)
+	return c.broken
+}
+func (c *computer) Browse(_ context.Context, address string) error {
+	c.browsed = append(c.browsed, address)
 	return c.broken
 }
 func (c *computer) Windows(context.Context) ([]Window, error) {
@@ -81,7 +86,7 @@ func do(t *testing.T, on *computer, command commands.Command) string {
 	var said string
 	synctest.Test(t, func(t *testing.T) {
 		var err error
-		said, err = NewControl(on, map[string]string{"vs code": "Visual Studio Code"}).Do(t.Context(), command)
+		said, err = NewControl(on, map[string]string{"vs code": "Visual Studio Code"}, sites).Do(t.Context(), command)
 		if err != nil {
 			t.Fatalf("%+v failed: %v", command, err)
 		}
@@ -114,7 +119,7 @@ func TestANicknameOpensTheRightApp(t *testing.T) {
 
 func TestJarvisAsksWhenSeveralAppsFitAndOpensNone(t *testing.T) {
 	pc := office()
-	_, err := NewControl(pc, nil).Do(context.Background(), commands.Command{Kind: commands.OpenApp, Target: "visual studio"})
+	_, err := NewControl(pc, nil, nil).Do(context.Background(), commands.Command{Kind: commands.OpenApp, Target: "visual studio"})
 	if err == nil || err.Error() != "Which one: Visual Studio Code and Visual Studio 2022?" {
 		t.Errorf("got %v", err)
 	}
@@ -130,7 +135,7 @@ func TestAnAppInstalledAMinuteAgoIsFound(t *testing.T) {
 }
 
 func TestAnUnknownAppIsReportedAsUnknown(t *testing.T) {
-	_, err := NewControl(office(), nil).Do(context.Background(), commands.Command{Kind: commands.OpenApp, Target: "my servers"})
+	_, err := NewControl(office(), nil, nil).Do(context.Background(), commands.Command{Kind: commands.OpenApp, Target: "my servers"})
 	if !errors.Is(err, ErrUnknownName) {
 		t.Errorf("got %v", err)
 	}
@@ -188,7 +193,7 @@ func TestAnAppThatIsStillStartingCanAlreadyBeArranged(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		pc := office()
 		pc.windowsAfter = time.Now().Add(2 * time.Second)
-		control := NewControl(pc, nil)
+		control := NewControl(pc, nil, nil)
 		for _, command := range []commands.Command{{Kind: commands.OpenApp, Target: "teams"}, {Kind: commands.Arrange, Target: "teams", Value: "left"}} {
 			if _, err := control.Do(t.Context(), command); err != nil {
 				t.Fatal(err)
@@ -203,7 +208,7 @@ func TestAnAppThatIsStillStartingCanAlreadyBeArranged(t *testing.T) {
 func TestJarvisGivesUpOnAWindowThatNeverAppears(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		pc := &computer{apps: []App{{"1", "Notepad"}}}
-		control := NewControl(pc, nil)
+		control := NewControl(pc, nil, nil)
 		if _, err := control.Do(t.Context(), commands.Command{Kind: commands.OpenApp, Target: "notepad"}); err != nil {
 			t.Fatal(err)
 		}
@@ -224,7 +229,7 @@ func TestThisMeansTheWindowInFront(t *testing.T) {
 }
 
 func TestThereIsNoThisWhenNothingIsInFront(t *testing.T) {
-	_, err := NewControl(&computer{}, nil).Do(context.Background(), commands.Command{Kind: commands.Arrange, Value: "left"})
+	_, err := NewControl(&computer{}, nil, nil).Do(context.Background(), commands.Command{Kind: commands.Arrange, Value: "left"})
 	if !errors.Is(err, ErrUnknownName) {
 		t.Errorf("got %v", err)
 	}
@@ -248,7 +253,7 @@ func TestAFailureOnTheComputerIsNotReportedAsDone(t *testing.T) {
 	pc.broken = errors.New("blocked")
 	kinds := []commands.Kind{commands.OpenApp, commands.SwitchTo, commands.Arrange, commands.SwitchDesktop, commands.ChangeVolume}
 	for _, kind := range kinds {
-		if _, err := NewControl(pc, nil).Do(context.Background(), commands.Command{Kind: kind, Target: "teams"}); err == nil {
+		if _, err := NewControl(pc, nil, nil).Do(context.Background(), commands.Command{Kind: kind, Target: "teams"}); err == nil {
 			t.Errorf("%s hid the failure", kind)
 		}
 	}
