@@ -12,4 +12,5 @@ wait $go_build
 speech=$(go list -m -f '{{.Dir}}' github.com/k2-fsa/sherpa-onnx-go-linux)
 install -m 644 "$speech/lib/$(uname -m)-unknown-linux-gnu/"*.so build/jarvis/lib/
 ln -sfn ../../models build/jarvis/models
+ln -sfn ../../.venv build/jarvis/python
 cp jarvis.toml build/jarvis/

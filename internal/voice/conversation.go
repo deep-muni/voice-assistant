@@ -8,6 +8,9 @@ import (
 	"time"
 )
 
+// Greeting answers its name when nothing else was said.
+const Greeting = "Yes?"
+
 // Attention is how much Jarvis is listening.
 type Attention string
 
@@ -122,7 +125,7 @@ func (c *Conversation) respond(ctx context.Context, sentence string) bool {
 	}
 	turn, end := c.startTurn(ctx)
 	defer end()
-	answer := "Yes?"
+	answer := Greeting
 	if request != "" {
 		answer = c.Answer(turn, request)
 	}

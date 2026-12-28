@@ -1,6 +1,8 @@
 """Playing lines and the choice of voice."""
 import asyncio
+import base64
 import io
+import json
 import time
 import unittest
 from unittest.mock import patch
@@ -8,6 +10,7 @@ from unittest.mock import patch
 import numpy as np
 import soundfile
 
+from jarvis.audio.online_voice_server import serve
 from jarvis.audio.speaker import Speaker
 from jarvis.audio.voices import ONLINE_REST_SECONDS, OnlineVoice, Voices, VoiceUnavailable
 
@@ -73,6 +76,22 @@ class VoicesTest(unittest.TestCase):
     def test_the_laptop_voice_can_be_the_only_one(self):
         local = Voice()
         self.assertIs(Voices(local).current(), local)
+
+
+class OnlineVoiceServerTest(unittest.TestCase):
+    def _answers(self, voice, *texts):
+        output = io.StringIO()
+        serve(voice, [json.dumps({"text": text}) for text in texts], output)
+        return [json.loads(line) for line in output.getvalue().splitlines()]
+
+    def test_answers_each_text_with_its_sound(self):
+        answers = self._answers(Voice(), "one", "two")
+        self.assertEqual([answer["rate"] for answer in answers], [RATE, RATE])
+        heard = np.frombuffer(base64.b64decode(answers[0]["sound"]), "<i2") / 32767
+        np.testing.assert_allclose(heard, spoken_sound(), atol=1e-4)
+
+    def test_says_when_the_service_is_unavailable_and_goes_on(self):
+        self.assertEqual(self._answers(Voice(is_available=False), "one", "two"), [{"error": "TimeoutError"}] * 2)
 
 
 class Player:

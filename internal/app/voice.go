@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"path/filepath"
 	"slices"
 	"time"
@@ -19,46 +18,53 @@ import (
 const (
 	chunksWaiting = 100
 	orbStep       = 50 * time.Millisecond
+
+	onlineVoiceProgram = "jarvis.audio.online_voice_server"
 )
 
 func converseAloud(ctx context.Context, settings voiceSettings, folder string, helper *desktop.Helper, jarvis *assistant.Assistant, windowCommand []string) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	ears, reader, closeSpeech, err := openSpeech(settings.Models, folder)
+	ears, reader, closeSpeech, err := openSpeech(settings, folder)
 	if err != nil {
 		return err
 	}
 	defer closeSpeech()
 
-	show, move := func(screen.State) {}, func(float64) {}
+	// Without its window nobody could see that Jarvis listens, so it never listens without one.
 	window, err := screen.OpenWindow(windowCommand...)
 	if err != nil {
-		slog.Warn("the window could not be opened", "error", err)
-		fmt.Println("The window could not be opened, so Jarvis goes on in this terminal:", err)
-	} else {
-		defer window.Close()
-		show, move = window.Show, window.Hear
+		return err
 	}
-	session := newSession(jarvis, show)
+	defer window.Close()
+	session := newSession(jarvis, window.Show)
 	conversation := &voice.Conversation{
 		Name:       settings.Name,
 		StaysAwake: time.Duration(settings.StaysAwakeSeconds) * time.Second,
-		Ears:       movingEars{Ears: ears, move: move},
-		Mouth:      mouth{voice: reader, move: move},
+		Ears:       movingEars{Ears: ears, move: window.Hear},
+		Mouth:      mouth{voice: reader, says: session.board.Says, move: window.Hear},
 		Answer:     session.carryOut,
 		InCall:     desktop.WatchCalls(ctx, helper.MicrophoneUsers, settings.NotCalls).InCall,
 		Attends:    session.board.Attention,
 	}
 	session.voice = conversation
-	if window != nil {
-		go func() {
-			// Without its window nobody could see that Jarvis still listens, so it ends too.
-			defer cancel()
-			session.follow(ctx, window.Presses())
-		}()
-	}
+	// The answer to its name alone should come at once.
+	go func() { _, _ = reader.Speak(ctx, voice.Greeting) }()
+	closed := make(chan error, 1)
+	go func() {
+		defer cancel()
+		closed <- session.follow(ctx, window.Presses())
+	}()
 	fmt.Printf("Say %q and what you want. Ctrl+C ends.\n", settings.Name)
-	return listen(ctx, cancel, conversation)
+	if err := listen(ctx, cancel, conversation); err != nil {
+		return err
+	}
+	select {
+	case err := <-closed:
+		return err
+	default:
+		return nil
+	}
 }
 
 func listen(ctx context.Context, cancel context.CancelFunc, conversation *voice.Conversation) error {
@@ -69,20 +75,30 @@ func listen(ctx context.Context, cancel context.CancelFunc, conversation *voice.
 	return <-lost
 }
 
-func openSpeech(models, folder string) (*speech.Ears, *speech.Voice, func(), error) {
-	if !filepath.IsAbs(models) {
-		models = filepath.Join(folder, models)
-	}
+func openSpeech(settings voiceSettings, folder string) (*speech.Ears, *speech.Voices, func(), error) {
+	models := within(folder, settings.Models)
 	ears, err := speech.NewEars(models)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	reader, err := speech.NewVoice(models)
+	local, err := speech.NewVoice(models)
 	if err != nil {
 		ears.Close()
 		return nil, nil, nil, err
 	}
-	return ears, reader, func() { reader.Close(); ears.Close() }, nil
+	closeLocal := func() { local.Close(); ears.Close() }
+	if settings.Online == "" {
+		return ears, speech.NewVoices(nil, local), closeLocal, nil
+	}
+	online := speech.NewOnlineVoice(within(folder, settings.Python), "-m", onlineVoiceProgram, settings.Online)
+	return ears, speech.NewVoices(online, local), func() { online.Close(); closeLocal() }, nil
+}
+
+func within(folder, path string) string {
+	if filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(folder, path)
 }
 
 // movingEars let the orb move with what they hear.
@@ -97,16 +113,22 @@ func (e movingEars) Hear(chunk []float32) (string, bool) {
 }
 
 type mouth struct {
-	voice *speech.Voice
+	voice *speech.Voices
+	says  func(text string)
 	move  func(level float64)
 }
 
 func (m mouth) Say(ctx context.Context, text string) error {
-	spoken, rate := m.voice.Speak(text)
+	spoken, err := m.voice.Speak(ctx, text)
+	if err != nil {
+		return err
+	}
+	m.says(text)
+	defer m.says("")
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
-	go moveAlong(ctx, spoken, rate, m.move)
-	return sound.Play(ctx, spoken, rate)
+	go moveAlong(ctx, spoken.Sound, spoken.Rate, m.move)
+	return sound.Play(ctx, spoken.Sound, spoken.Rate)
 }
 
 // moveAlong lets the orb move with what is being said.

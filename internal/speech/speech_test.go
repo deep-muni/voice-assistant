@@ -24,7 +24,11 @@ func TestJarvisHearsASentenceAsItWasSpoken(t *testing.T) {
 	defer ears.Close()
 
 	for _, words := range []string{"open visual studio code", "turn the volume down please"} {
-		heard := listen(ears, forEars(voice.Speak("Jarvis, "+words+".")))
+		spoken, err := voice.Speak(t.Context(), "Jarvis, "+words+".")
+		if err != nil {
+			t.Fatal(err)
+		}
+		heard := listen(ears, forEars(spoken.Sound, spoken.Rate))
 		if !strings.HasSuffix(strings.ToLower(strings.Trim(heard, ".")), words) {
 			t.Errorf("%q was heard as %q", words, heard)
 		}

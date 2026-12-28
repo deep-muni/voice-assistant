@@ -31,6 +31,11 @@ name = "Jarvis"
 stays_awake_seconds = 20
 # The folder with the speech models. A relative path starts at the jarvis program.
 models = "models"
+# The online voice, from Microsoft: what Jarvis says is sent there to be read aloud. It needs the internet.
+# Without it, or when this is empty, Jarvis uses the voice on this computer.
+online = "en-GB-RyanNeural"
+# The Python that reaches the online voice; bin/setup installs it. A relative path starts at the jarvis program.
+python = "python/bin/python"
 # Jarvis does not listen while another app uses the microphone, such as a call. These apps don't count.
 # msrdc.exe is WSL itself.
 not_calls = ["msrdc.exe", "obs64.exe", "Microsoft.ScreenSketch", "Clipchamp", "XboxGamingOverlay", "GameBar", "ScreenRec", "ShareX", "Loom", "Camtasia"]

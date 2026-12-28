@@ -20,15 +20,16 @@ class VoiceUnavailable(Exception):
 
 
 class OnlineVoice:
-    def __init__(self, voice, rate, pitch, create_request=edge_tts.Communicate):
+    def __init__(self, voice, rate, pitch, create_request=edge_tts.Communicate, patience=None):
         self._voice, self._rate, self._pitch = voice, rate, pitch
-        self._create_request = create_request
+        self._create_request, self._patience = create_request, patience
 
     def speak(self, text):
         """Returns the sound and its sample rate."""
         request = self._create_request(text, self._voice, rate=self._rate, pitch=self._pitch)
+        patience = ONLINE_VOICE_SECONDS if self._patience is None else self._patience
         try:
-            audio = asyncio.run(asyncio.wait_for(self._collect(request), ONLINE_VOICE_SECONDS + len(text) / VOICE_CHARACTERS_PER_SECOND))
+            audio = asyncio.run(asyncio.wait_for(self._collect(request), patience + len(text) / VOICE_CHARACTERS_PER_SECOND))
             return soundfile.read(io.BytesIO(audio), dtype="float32")
         except (EdgeTTSException, aiohttp.ClientError, soundfile.LibsndfileError, OSError, TimeoutError) as error:
             raise VoiceUnavailable(type(error).__name__)

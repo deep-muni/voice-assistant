@@ -20,6 +20,8 @@ type voiceSettings struct {
 	Name              string   `toml:"name"`
 	StaysAwakeSeconds int      `toml:"stays_awake_seconds"`
 	Models            string   `toml:"models"`
+	Online            string   `toml:"online"`
+	Python            string   `toml:"python"`
 	NotCalls          []string `toml:"not_calls"`
 }
 

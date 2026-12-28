@@ -2,6 +2,7 @@
 package speech
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -23,6 +24,8 @@ const (
 	hearingModel  = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"
 	detectorModel = "silero_vad.onnx"
 	voiceModel    = "vits-piper-en_GB-alan-medium"
+
+	levelWithOnlineVoice = 0.6
 )
 
 // Ears find speech in a stream of sound and read each sentence when it ends.
@@ -103,7 +106,13 @@ func (e *Ears) Close() {
 	sherpa.DeleteOfflineRecognizer(e.reader)
 }
 
-// Voice reads text aloud into sound.
+// Speech is a sound with Rate samples a second.
+type Speech struct {
+	Sound []float32
+	Rate  int
+}
+
+// Voice reads text aloud with a model on this computer.
 type Voice struct{ model *sherpa.OfflineTts }
 
 func NewVoice(models string) (*Voice, error) {
@@ -124,10 +133,12 @@ func NewVoice(models string) (*Voice, error) {
 	return &Voice{model: model}, nil
 }
 
-// Speak returns the sound of the text and how many samples it has a second.
-func (v *Voice) Speak(text string) (sound []float32, rate int) {
+func (v *Voice) Speak(_ context.Context, text string) (Speech, error) {
 	spoken := v.model.Generate(text, 0, 1)
-	return spoken.Samples, spoken.SampleRate
+	for i := range spoken.Samples {
+		spoken.Samples[i] *= levelWithOnlineVoice
+	}
+	return Speech{Sound: spoken.Samples, Rate: spoken.SampleRate}, nil
 }
 
 func (v *Voice) Close() { sherpa.DeleteOfflineTts(v.model) }
