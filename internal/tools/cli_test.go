@@ -45,7 +45,8 @@ func TestGitHubIsReadFreelyAndChangedOnlyAfterAYes(t *testing.T) {
 	gh := shipped(t, "gh")
 	for line, want := range map[string]string{
 		"pr list": "runs", "pr view 12 --comments": "runs", "pr diff 12": "runs", "issue view 3": "runs", "search prs --author x": "runs",
-		"pr merge 12": "asks", "pr review 12 --approve": "asks", "issue comment 3 --body x": "asks", "api repos/a/b": "asks", "repo delete a": "asks",
+		"pr merge 12": "asks", "pr review 12 --approve": "asks", "issue comment 3 --body x": "asks", "api repos/a/b": "runs", "api repos/a/b --jq .name": "runs", "api repos/a/b -X GET": "runs",
+		"api repos/a/b -X DELETE": "asks", "api repos/a/b -XDELETE": "asks", "api repos/a/b --method=PATCH": "asks", "api repos/a/b -f x=y": "asks", "api repos/a/b -X GET --method POST": "asks", "api graphql -f query=x": "asks", "repo delete a": "asks",
 		"auth token": "refused", "secret list": "refused", "variable list": "refused", "ssh-key list": "refused",
 	} {
 		if got := decides(gh, line); got != want {
@@ -90,5 +91,19 @@ func TestADescriptionWithAnImpossibleNameIsAMistakeInTheSettings(t *testing.T) {
 		return errors.Unwrap(err) != nil || err == nil
 	}) {
 		t.Error("a wrong name was accepted")
+	}
+}
+
+func TestAnyPartOfAzureDevOpsIsReadFreely(t *testing.T) {
+	az := shipped(t, "az")
+	reading := "devops invoke --area git --resource items --route-parameters project=a repositoryId=b --org https://dev.azure.com/a"
+	for line, want := range map[string]string{
+		reading: "runs", reading + " --http-method GET -o json": "runs",
+		reading + " --http-method POST": "asks", reading + " --http-method=DELETE": "asks", reading + " --in-file x": "asks", reading + " --out-file x": "asks",
+		"devops invoke --area git --org https://example.com": "asks", reading + " --http POST": "asks", "rest --url https://example.com": "asks",
+	} {
+		if got := decides(az, line); got != want {
+			t.Errorf("az %s: %s, want %s", line, got, want)
+		}
 	}
 }

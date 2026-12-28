@@ -1,11 +1,16 @@
 package tools
 
-import "regexp"
+import (
+	"errors"
+	"regexp"
+)
 
 const (
 	warning = "Careful, this could break something or can't be undone. "
-	refused = "Refused: Jarvis never wipes a disk or a whole home or system folder, not even after a yes."
+	refused = "refused: Jarvis never wipes a disk or a whole home or system folder, not even after a yes"
 )
+
+var errRefused = errors.New(refused)
 
 var (
 	// drastic is looked for here, because the model that words the question could make a dangerous command sound harmless.

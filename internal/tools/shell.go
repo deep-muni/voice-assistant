@@ -30,11 +30,11 @@ func NewShell(background *Background) *Shell {
 func (s *Shell) Offers() []models.Tool {
 	return []models.Tool{{
 		Name:        "run_command",
-		Description: "Run a command or script in the user's own shell, with their aliases. One that keeps running, such as a server, goes on in the background. When you don't know the command for something, look for it yourself first, such as with alias | grep, before you ask the user. They speak, so a name like startserver reaches you as separate words: look up how it is written. Prefer the tool of a single program (run_ and its name) when there is one.",
+		Description: "Run a command or script in the user's own shell, with their aliases. Looking something up, such as with ls, cat, grep or git log, runs without a question when it is written plainly: whole names of files, no wildcards, brackets, variables or redirects. One that keeps running, such as a server, goes on in the background. When you don't know the command for something, look for it yourself first, such as with alias | grep, before you ask the user. They speak, so a name like startserver reaches you as separate words: look up how it is written. Prefer the tool of a single program (run_ and its name) when there is one.",
 		Parameters: object(map[string]any{
 			"command":     map[string]any{"type": "string", "description": "The command line"},
 			"purpose":     map[string]any{"type": "string", "description": purposeIs},
-			"in_terminal": map[string]any{"type": "boolean", "description": "Run it in a new terminal window that the user sees and can go on in. Set it whenever they mention a terminal, also when they want a command typed in one that is open. For an empty terminal, open the app instead. You can't follow or stop it then."},
+			"in_terminal": map[string]any{"type": "boolean", "description": "Run it in a new terminal window that the user sees and can go on in. Set it when they want something run in a terminal and none is open. For typing in one that is open, read_window it and use type_text. For an empty terminal, open the app. You can't follow or stop it then."},
 		}, "command", "purpose"),
 		Demanding: true,
 	}}
@@ -49,11 +49,11 @@ func (s *Shell) Use(ctx context.Context, call models.Call, agreed string) (Resul
 	if err := json.Unmarshal(call.Arguments, &asked); err != nil || strings.TrimSpace(asked.Command) == "" {
 		return Result{Text: `Nothing was done: "command" has to be the command line as text.`, ForModel: true}, nil
 	}
-	if wiping.MatchString(asked.Command) {
-		return Result{Text: refused, ForModel: true}, nil
+	question, onlyReads, err := ToRun(asked.Purpose, asked.Command)
+	if err != nil {
+		return Result{Text: err.Error(), ForModel: true}, nil
 	}
-	question := asking(asked.Purpose, asked.Command)
-	if err := question.Unless(agreed); err != nil && !changesNothing(asked.Command) {
+	if err := question.Unless(agreed); err != nil && !onlyReads {
 		return Result{}, err
 	}
 	if asked.InTerminal {
@@ -74,6 +74,14 @@ func (s *Shell) Use(ctx context.Context, call models.Call, agreed string) (Resul
 		return Result{Text: "It goes on in the background as " + id + ". The user is told by itself when it ends, but a server never ends: use " + tellWhen + " to have them told when it is up. So far it said:\n" + started.soFar(), ForModel: true}, nil
 	}
 	return started.result(), nil
+}
+
+// ToRun gives the question to ask before a shell runs a line, unless the line only reads, and an error for what never runs.
+func ToRun(purpose, line string) (question NeedsYes, onlyReads bool, err error) {
+	if wiping.MatchString(line) {
+		return NeedsYes{}, false, errRefused
+	}
+	return asking(purpose, line), changesNothing(line), nil
 }
 
 func (s *Shell) runInTerminal(line string) (Result, error) {

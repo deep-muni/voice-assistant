@@ -38,6 +38,9 @@ type CLISetting struct {
 	About string `toml:"about"`
 	// Reads are the commands that change nothing. All others need a yes.
 	Reads []string `toml:"reads"`
+	// ReadsWith are commands that change nothing as long as they have no other options than these. An option can be
+	// followed by = and a pattern for its value.
+	ReadsWith map[string][]string `toml:"reads_with"`
 	// Never are commands that are refused, such as those that print passwords. A pattern of one word also counts when
 	// it fits any of the words or options.
 	Never       []string          `toml:"never"`
@@ -49,6 +52,7 @@ type CLI struct {
 	name, program, about string
 	reads, never         []*regexp.Regexp
 	neverWords           []*regexp.Regexp
+	readsWith            []readingWith
 	environment          []string
 }
 
@@ -59,6 +63,13 @@ func NewCLI(name string, setting CLISetting) (*CLI, error) {
 	cli := &CLI{name: name, program: cmp.Or(setting.Program, name), about: setting.About}
 	for _, pattern := range setting.Reads {
 		cli.reads = append(cli.reads, wholeCommand(pattern))
+	}
+	for pattern, options := range setting.ReadsWith {
+		with := readingWith{command: wholeCommand(pattern)}
+		for _, option := range options {
+			with.options = append(with.options, wholeOption(option))
+		}
+		cli.readsWith = append(cli.readsWith, with)
 	}
 	for _, pattern := range setting.Never {
 		if strings.Contains(pattern, " ") {
@@ -71,6 +82,21 @@ func NewCLI(name string, setting CLISetting) (*CLI, error) {
 		cli.environment = append(cli.environment, variable+"="+value)
 	}
 	return cli, nil
+}
+
+// readingWith is a command that only reads with some options.
+type readingWith struct {
+	command *regexp.Regexp
+	options []*regexp.Regexp
+}
+
+// wholeOption is compared with an option and its value, joined by =. In a value, a * is any text.
+func wholeOption(pattern string) *regexp.Regexp {
+	option, value, hasValue := strings.Cut(pattern, "=")
+	if !hasValue {
+		value = "*"
+	}
+	return regexp.MustCompile(`(?s)^` + regexp.QuoteMeta(option) + `=` + strings.ReplaceAll(regexp.QuoteMeta(value), `\*`, `.*`) + `$`)
 }
 
 func wholeCommand(pattern string) *regexp.Regexp {
@@ -144,7 +170,33 @@ func (c *CLI) Use(ctx context.Context, call models.Call, agreed string) (Result,
 func (c *CLI) onlyReads(arguments []string) bool {
 	words := commandWords(arguments)
 	hasSpace := func(word string) bool { return strings.ContainsFunc(word, unicode.IsSpace) }
-	return !slices.ContainsFunc(words, hasSpace) && fitsAny(c.reads, strings.Join(words, " "))
+	if slices.ContainsFunc(words, hasSpace) {
+		return false
+	}
+	line := strings.Join(words, " ")
+	if fitsAny(c.reads, line) {
+		return true
+	}
+	return slices.ContainsFunc(c.readsWith, func(with readingWith) bool {
+		return with.command.MatchString(line) && !slices.ContainsFunc(options(arguments[len(words):]), func(option string) bool { return !fitsAny(with.options, option) })
+	})
+}
+
+// options joins each option with the values after it by =.
+func options(arguments []string) []string {
+	var all []string
+	for i := 0; i < len(arguments); {
+		option, value, hasValue := strings.Cut(arguments[i], "=")
+		var values []string
+		if hasValue {
+			values = append(values, value)
+		}
+		for i++; i < len(arguments) && !strings.HasPrefix(arguments[i], "-"); i++ {
+			values = append(values, arguments[i])
+		}
+		all = append(all, option+"="+strings.Join(values, " "))
+	}
+	return all
 }
 
 func (c *CLI) refuses(arguments []string) bool {
