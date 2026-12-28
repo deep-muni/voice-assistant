@@ -65,41 +65,29 @@ func NewBoard(show func(State)) *Board { return &Board{show: show, items: []work
 
 func (b *Board) Attention(now voice.Attention) { b.change(func() { b.attention = now }) }
 
-// Work shows what is being done and what waits. The list closes when nothing is left on it.
-func (b *Board) Work(items []work.Item) {
-	b.change(func() {
-		b.items = items
-		b.closeEmptyList()
-	})
-}
+// Work tells what is being done for the user right now.
+func (b *Board) Work(items []work.Item) { b.change(func() { b.items = items }) }
 
-// Running shows what goes on in the background.
+// Running lists what goes on in the background. The list closes when nothing is left on it.
 func (b *Board) Running(items []work.Item) {
 	b.change(func() {
 		b.running = items
-		b.closeEmptyList()
+		b.listOpen = b.listOpen && len(items) > 0
 	})
 }
 
 // Asks shows a question until it is answered, which Settled tells.
 func (b *Board) Asks(question work.Item) { b.change(func() { b.question = []work.Item{question} }) }
 
-func (b *Board) Settled() {
-	b.change(func() {
-		b.question = nil
-		b.closeEmptyList()
-	})
-}
+func (b *Board) Settled() { b.change(func() { b.question = nil }) }
 
-func (b *Board) closeEmptyList() { b.listOpen = b.listOpen && len(b.all()) > 0 }
-
-// all is everything going on, with what waits for the user first.
+// all is what goes on in the background, after what waits for the user. What is being answered now is no news to them.
 func (b *Board) all() []work.Item {
 	// Never nil, because the window expects a list.
-	return append([]work.Item{}, slices.Concat(b.question, b.items, b.running)...)
+	return append([]work.Item{}, slices.Concat(b.question, b.running)...)
 }
 
-func (b *Board) ToggleList() { b.change(func() { b.listOpen = !b.listOpen && len(b.all()) > 0 }) }
+func (b *Board) ToggleList() { b.change(func() { b.listOpen = !b.listOpen && len(b.running) > 0 }) }
 
 // Prepares shows that an answer is about to be said.
 func (b *Board) Prepares() {

@@ -32,6 +32,7 @@ const jarvis = mount(root, {
   listen: () => tell('listen'),
   stop: () => tell('stop'),
   answer: (id, yes) => tell('answer', { id, text: yes ? 'yes' : 'no' }),
+  open: (id) => tell('open', { id }),
   cancel: (id) => tell('cancel', { id }),
   toggleList: () => tell('toggleList'),
   close: () => tell('close'),

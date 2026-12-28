@@ -75,26 +75,11 @@ func TestStoppingTheCurrentWorkStartsTheNext(t *testing.T) {
 	})
 }
 
-func TestWaitingWorkCanBeTakenOffTheList(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		var list board
-		queue := NewQueue(list.show)
-		first, second := ask(t, queue, "open notepad"), ask(t, queue, "mute")
-		queue.Stop(list.items[1].ID)
-		list.expect(t, "doing open notepad")
-		if err := <-second.result; !errors.Is(err, ErrStopped) {
-			t.Errorf("got %v", err)
-		}
-		close(first.finish)
-	})
-}
-
 func TestStoppingNothingIsHarmless(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var list board
 		queue := NewQueue(list.show)
 		queue.StopCurrent()
-		queue.Stop("7")
 		list.expect(t)
 	})
 }

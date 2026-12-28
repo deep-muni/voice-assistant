@@ -75,17 +75,6 @@ func (q *Queue) Do(ctx context.Context, title string, task func(context.Context)
 	return q.finish(added)
 }
 
-// Stop ends the work with this ID, or takes it off the list when it has not begun.
-func (q *Queue) Stop(id string) {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	for _, each := range q.jobs {
-		if each.id == id {
-			each.stop()
-		}
-	}
-}
-
 // StopCurrent ends what is being done now. What waits is done next.
 func (q *Queue) StopCurrent() {
 	q.mu.Lock()

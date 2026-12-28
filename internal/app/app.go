@@ -102,7 +102,7 @@ func serve(ctx context.Context, settings settings, folder string, chosen options
 	connected := kit.connect(ctx)
 	switch {
 	case chosen.voice:
-		return converseAloud(ctx, settings.Voice, settings.CallsYou, folder, helper, jarvis, kit.shell, append(command, "window"))
+		return converseAloud(ctx, settings.Voice, settings.CallsYou, folder, helper, jarvis, kit.background, append(command, "window"))
 	case chosen.request != "":
 		connected.Wait()
 		fmt.Println(jarvis.Answer(ctx, chosen.request).Text)

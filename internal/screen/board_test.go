@@ -88,7 +88,7 @@ func TestTheScreenSaysWhenJarvisIsNotListening(t *testing.T) {
 func TestTheWorkListOpensAndCloses(t *testing.T) {
 	var shown State
 	board := NewBoard(func(state State) { shown = state })
-	board.Work(openingNotepad)
+	board.Running(openingNotepad)
 	if board.ToggleList(); !shown.ListOpen {
 		t.Error("the list did not open")
 	}
@@ -100,9 +100,9 @@ func TestTheWorkListOpensAndCloses(t *testing.T) {
 func TestTheWorkListClosesWhenNothingIsLeft(t *testing.T) {
 	var shown State
 	board := NewBoard(func(state State) { shown = state })
-	board.Work(openingNotepad)
+	board.Running(openingNotepad)
 	board.ToggleList()
-	board.Work([]work.Item{})
+	board.Running([]work.Item{})
 	if shown.ListOpen {
 		t.Error("an empty list stayed open")
 	}

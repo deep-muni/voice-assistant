@@ -21,7 +21,7 @@ const mostNews = 50
 
 type answerer interface {
 	Answer(ctx context.Context, request string) assistant.Reply
-	Report(ctx context.Context, title, said string) string
+	Report(ctx context.Context, news tools.News) string
 }
 
 type listener interface {
@@ -31,7 +31,10 @@ type listener interface {
 }
 
 // background is work that goes on while Jarvis does something else.
-type background interface{ Stop(id string) }
+type background interface {
+	Stop(id string)
+	Show(id string)
+}
 
 // session is one run of Jarvis with a screen: spoken and typed requests share one work list.
 type session struct {
@@ -39,7 +42,7 @@ type session struct {
 	board  *screen.Board
 	queue  *work.Queue
 	voice  listener
-	shell  background
+	jobs   background
 	// asked counts the questions, so an old one cannot take a new one away.
 	asked atomic.Int64
 	// wanted is the request that a question was asked for. A "yes" goes on with it.
@@ -116,25 +119,28 @@ func (s *session) showRunning(commands []tools.Running) {
 	items := make([]work.Item, len(commands))
 	for i, each := range commands {
 		items[i] = work.Item{ID: each.ID, Status: work.Doing, Title: each.Title, Detail: work.Since(each.Since)}
+		if each.Waits {
+			items[i].Detail = "Waits for you"
+		}
 	}
 	s.board.Running(items)
 }
 
-// ended lets the user know that something in the background is over.
-func (s *session) ended(command tools.Ended) {
+// tell lets the user know about something in the background.
+func (s *session) tell(news tools.News) {
 	select {
-	case s.news <- func(ctx context.Context) string { return s.report(ctx, command) }:
+	case s.news <- func(ctx context.Context) string { return s.report(ctx, news) }:
 	default:
 		slog.Warn("too much news to tell")
 	}
 }
 
-func (s *session) report(ctx context.Context, command tools.Ended) (text string) {
-	err := s.queue.Do(ctx, command.Title, func(ctx context.Context) { text = s.jarvis.Report(ctx, command.Title, command.Said) })
+func (s *session) report(ctx context.Context, news tools.News) (text string) {
+	err := s.queue.Do(ctx, news.Title, func(ctx context.Context) { text = s.jarvis.Report(ctx, news) })
 	if err != nil {
 		return ""
 	}
-	s.log(command.Title, assistant.Reply{Text: text, Worked: true}, 0)
+	s.log(news.Title, assistant.Reply{Text: text, Worked: true}, 0)
 	return text
 }
 
@@ -174,9 +180,12 @@ func (s *session) obey(ctx context.Context, press screen.Press) {
 		s.voice.Settled()
 		go s.carryOut(ctx, press.Text, true)
 	case "cancel":
-		s.queue.Stop(press.ID)
-		if s.shell != nil {
-			s.shell.Stop(press.ID)
+		if s.jobs != nil {
+			s.jobs.Stop(press.ID)
+		}
+	case "open":
+		if s.jobs != nil {
+			s.jobs.Show(press.ID)
 		}
 	case "toggleList":
 		s.board.ToggleList()

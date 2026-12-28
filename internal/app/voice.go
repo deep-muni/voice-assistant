@@ -24,7 +24,7 @@ const (
 	onlineVoiceProgram = "jarvis.audio.online_voice_server"
 )
 
-func converseAloud(ctx context.Context, settings voiceSettings, callsYou string, folder string, helper *desktop.Helper, jarvis *assistant.Assistant, shell *tools.Shell, windowCommand []string) error {
+func converseAloud(ctx context.Context, settings voiceSettings, callsYou string, folder string, helper *desktop.Helper, jarvis *assistant.Assistant, jobs *tools.Background, windowCommand []string) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	ears, reader, closeSpeech, err := openSpeech(settings, folder)
@@ -43,8 +43,8 @@ func converseAloud(ctx context.Context, settings voiceSettings, callsYou string,
 	session.logsWords = settings.LogWords
 	session.board.ShowsWords = settings.ShowWords
 	greeting, farewell := assistant.Address("Yes?", callsYou), assistant.Address("Standing by.", callsYou)
-	session.shell = shell
-	shell.Watch(session.showRunning, session.ended)
+	session.jobs = jobs
+	jobs.Watch(session.showRunning, session.tell)
 	conversation := &voice.Conversation{
 		Name:        settings.Name,
 		Greeting:    greeting,

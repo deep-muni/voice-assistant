@@ -2,6 +2,8 @@ package tools
 
 import (
 	"context"
+	"io"
+	"log/slog"
 	"os/exec"
 	"strings"
 	"sync"
@@ -64,15 +66,46 @@ func (p *program) result() Result {
 	return Result{Text: Presentable(text), ForModel: true}
 }
 
+// outcome arrives when the program ends.
+func (p *program) outcome() <-chan Outcome {
+	outcomes := make(chan Outcome)
+	go func() {
+		defer close(outcomes)
+		<-p.ended
+		outcomes <- Outcome{Said: p.result().Text}
+	}()
+	return outcomes
+}
+
 // latest keeps the last part of what is written to it.
 type latest struct {
 	mu   sync.Mutex
 	kept []byte
+	copy io.Writer
+}
+
+// copyTo also writes everything to a file, beginning with what was kept.
+func (l *latest) copyTo(file io.Writer) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.copy = file
+	l.writeCopy(l.kept)
+}
+
+func (l *latest) writeCopy(more []byte) {
+	if l.copy == nil {
+		return
+	}
+	if _, err := l.copy.Write(more); err != nil {
+		slog.Warn("what a command says is no longer shown", "error", err)
+		l.copy = nil
+	}
 }
 
 func (l *latest) Write(more []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.writeCopy(more)
 	l.kept = append(l.kept, more...)
 	if extra := len(l.kept) - mostKept; extra > 0 {
 		l.kept = append([]byte(nil), l.kept[extra:]...)

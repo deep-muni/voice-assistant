@@ -47,9 +47,8 @@ import { mount } from './jarvis.js'
 
 const day = () => [
   { id: 'reply', status: 'needs-you', title: 'Reply in Teams', ask: { question: 'Send this in Teams?', exactly: 'Running ten minutes late. Please start without me.', yes: 'Send' } },
-  { id: 'tests', status: 'doing', title: 'Fix the failing login test', detail: 'Claude Code, 4 minutes so far', steps: [{ text: 'Found the cause', done: true }, { text: 'Changing the code', done: false }, { text: 'Run the tests', done: false }] },
-  { id: 'notes', status: 'next', title: 'Tidy up the meeting notes', detail: 'After the login test' },
-  { id: 'remind', status: 'next', title: 'Remind you to stretch', detail: 'At 3:30 PM' },
+  { id: 'tests', status: 'doing', title: 'Fix the failing login test', detail: 'Since 4:12 PM' },
+  { id: 'review', status: 'doing', title: 'Review the pull request on the screen', detail: 'Waits for you' },
 ]
 const without = (id) => day().filter((item) => item.id !== id)
 const states = {
@@ -62,7 +61,7 @@ const states = {
   Done: { mode: 'done', text: 'VS Code is on the left.', work: without('reply') },
   Problem: { mode: 'problem', text: "I couldn't find Photoshop on this computer.", work: without('reply') },
   'In a call': { mode: 'idle', paused: true, work: without('reply') },
-  'Work list': { mode: 'idle', listOpen: true, work: day() },
+  'Work list': { mode: 'idle', listOpen: true, work: without('reply') },
 }
 
 let now
@@ -80,6 +79,7 @@ const jarvis = mount(document.getElementById('jarvis'), {
   close: () => choose('Only the orb'),
   stop: () => change({ mode: 'done', text: 'Stopped.' }),
   toggleList: () => change({ listOpen: !now.listOpen }),
+  open: () => {},
   cancel: (id) => change({ work: now.work.filter((item) => item.id !== id) }),
   answer: (id, yes) => change({
     mode: 'done',

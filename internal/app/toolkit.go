@@ -13,14 +13,14 @@ import (
 
 // toolkit is what Jarvis can use besides the screen.
 type toolkit struct {
-	shell   *tools.Shell
-	servers []*tools.Server
-	hands   *desktop.Hands
-	allowed toolSettings
+	background *tools.Background
+	servers    []*tools.Server
+	hands      *desktop.Hands
+	allowed    toolSettings
 }
 
 func openToolkit(settings settings, screen desktop.Screen) (*toolkit, error) {
-	kit := &toolkit{shell: tools.NewShell(), hands: desktop.NewHands(screen, settings.Nicknames, settings.Tools.NeverLookInto), allowed: settings.Tools}
+	kit := &toolkit{background: tools.NewBackground(desktop.ShowInTerminal), hands: desktop.NewHands(screen, settings.Nicknames, settings.Tools.NeverLookInto), allowed: settings.Tools}
 	for _, name := range slices.Sorted(maps.Keys(settings.MCP)) {
 		server, err := tools.NewServer(name, settings.MCP[name])
 		if err != nil {
@@ -40,7 +40,13 @@ func (k *toolkit) boxes() []tools.Box {
 		boxes = append(boxes, tools.Azure{})
 	}
 	if k.allowed.Commands {
-		boxes = append(boxes, k.shell)
+		boxes = append(boxes, tools.NewShell(k.background))
+	}
+	if k.allowed.ClaudeCode {
+		boxes = append(boxes, tools.NewClaudeCode(k.background))
+	}
+	if k.allowed.Commands || k.allowed.ClaudeCode {
+		boxes = append(boxes, k.background)
 	}
 	for _, server := range k.servers {
 		boxes = append(boxes, server)
@@ -62,7 +68,7 @@ func (k *toolkit) connect(ctx context.Context) *sync.WaitGroup {
 }
 
 func (k *toolkit) close() {
-	k.shell.Close()
+	k.background.Close()
 	for _, server := range k.servers {
 		server.Close()
 	}

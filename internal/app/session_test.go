@@ -37,7 +37,9 @@ func (d *desk) Answer(ctx context.Context, request string) assistant.Reply {
 	return assistant.Reply{Text: "Did " + request + ".", Worked: true}
 }
 
-func (d *desk) Report(_ context.Context, title, said string) string { return title + ": " + said }
+func (d *desk) Report(_ context.Context, news tools.News) string {
+	return news.Title + ": " + news.Said
+}
 
 func (d *desk) Wake()    { d.awake = true }
 func (d *desk) Quiet()   { d.asleep = true }
@@ -82,7 +84,7 @@ func TestStopEndsTheWorkAndTheListening(t *testing.T) {
 		var d desk
 		session := d.session()
 		session.obey(t.Context(), screen.Press{Did: "ask", Text: "long"})
-		d.expect(t, screen.Working, "", "doing long")
+		d.expect(t, screen.Working, "")
 		session.obey(t.Context(), screen.Press{Did: "stop"})
 		d.expect(t, screen.Succeeded, "Stopped.")
 		if !d.asleep {
@@ -91,19 +93,22 @@ func TestStopEndsTheWorkAndTheListening(t *testing.T) {
 	})
 }
 
-func TestWaitingWorkCanBeRemovedFromTheWindow(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		var d desk
-		session := d.session()
-		session.obey(t.Context(), screen.Press{Did: "ask", Text: "long"})
-		synctest.Wait()
-		session.obey(t.Context(), screen.Press{Did: "ask", Text: "mute"})
-		d.expect(t, screen.Working, "", "doing long", "next mute")
-		waiting := slices.IndexFunc(d.shown.Work, func(item work.Item) bool { return item.Status == work.Next })
-		session.obey(t.Context(), screen.Press{Did: "cancel", ID: d.shown.Work[waiting].ID})
-		d.expect(t, screen.Working, "", "doing long")
-		session.obey(t.Context(), screen.Press{Did: "stop"})
-	})
+// pressed records what the window asked for.
+type pressed struct{ did []string }
+
+func (j *pressed) Stop(id string) { j.did = append(j.did, "stop "+id) }
+func (j *pressed) Show(id string) { j.did = append(j.did, "show "+id) }
+
+func TestBackgroundWorkIsOpenedAndStoppedFromTheWindow(t *testing.T) {
+	var d desk
+	var asked pressed
+	session := d.session()
+	session.jobs = &asked
+	session.obey(t.Context(), screen.Press{Did: "open", ID: "job1"})
+	session.obey(t.Context(), screen.Press{Did: "cancel", ID: "job2"})
+	if !slices.Equal(asked.did, []string{"show job1", "stop job2"}) {
+		t.Errorf("did %q", asked.did)
+	}
 }
 
 func TestTheOrbWakesJarvisAndTheCountOpensTheList(t *testing.T) {
@@ -114,7 +119,7 @@ func TestTheOrbWakesJarvisAndTheCountOpensTheList(t *testing.T) {
 	presses <- screen.Press{Did: "launch missiles"}
 	close(presses)
 	session := d.session()
-	session.board.Work([]work.Item{{ID: "1", Status: work.Doing, Title: "mute"}})
+	session.board.Running([]work.Item{{ID: "job1", Status: work.Doing, Title: "start the server"}})
 	if err := session.follow(t.Context(), presses); !errors.Is(err, errWindowLost) {
 		t.Errorf("a window that disappeared gave %v", err)
 	}
@@ -162,7 +167,7 @@ func TestAQuestionStaysOnTheScreenUntilItIsAnswered(t *testing.T) {
 	})
 }
 
-func TestWorkAfterAYesIsListedAsWhatWasAskedFor(t *testing.T) {
+func TestWorkForTheUserIsNotListedAsBackgroundWork(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var d desk
 		session := d.session()
@@ -170,7 +175,7 @@ func TestWorkAfterAYesIsListedAsWhatWasAskedFor(t *testing.T) {
 		synctest.Wait()
 		d.slow = true
 		session.obey(t.Context(), screen.Press{Did: "answer", Text: "yes"})
-		d.expect(t, screen.Working, "", "doing delete it")
+		d.expect(t, screen.Working, "")
 		session.obey(t.Context(), screen.Press{Did: "stop"})
 	})
 }
@@ -188,7 +193,7 @@ func TestWhatGoesOnInTheBackgroundIsListed(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var d desk
 		session := d.session()
-		session.showRunning([]tools.Running{{ID: "command1", Title: "start the server"}})
+		session.showRunning([]tools.Running{{ID: "job1", Title: "start the server"}})
 		d.expect(t, screen.Idle, "", "doing start the server")
 		session.showRunning(nil)
 		d.expect(t, screen.Idle, "")

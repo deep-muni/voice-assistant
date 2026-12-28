@@ -31,7 +31,9 @@ type settings struct {
 type toolSettings struct {
 	Azure    bool `toml:"azure_cli"`
 	Commands bool `toml:"commands"`
-	Hands    bool `toml:"hands"`
+	// ClaudeCode lets Jarvis give coding work to the Claude Code program.
+	ClaudeCode bool `toml:"claude_code"`
+	Hands      bool `toml:"hands"`
 	// NeverLookInto names apps and websites that hold private messages or passwords.
 	NeverLookInto []string `toml:"never_look_into"`
 }

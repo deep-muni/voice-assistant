@@ -46,6 +46,9 @@ never_look_into = ["ms-teams", "Microsoft Teams", "olk", "outlook", "gmail", "wh
 azure_cli = true
 # Commands and scripts in your own shell. Each one is shown first and needs your yes.
 commands = true
+# Coding work and code reviews for the Claude Code program, if you have it. Each task is shown first and needs your yes. It works
+# in the background, only in folders you trusted in Claude Code, and you can open it from the list beside the orb.
+claude_code = true
 
 # MCP servers: programs that offer more tools in a standard way. Add a block for each one.
 # tools names the ones to use; with many, answers get slow and worse. leave_out hides details of them.

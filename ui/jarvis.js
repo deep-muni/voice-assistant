@@ -1,8 +1,7 @@
 import { lookOf, orb } from './orb.js'
-import { grouped, summary } from './work.js'
+import { inBackground, summary } from './work.js'
 
 const shapes = {
-  next: '<circle cx="12" cy="12" r="3"/>',
   doing: '<path class="turning" d="M12 5a7 7 0 1 1-6.6 4.6"/>',
   stop: '<rect x="8" y="8" width="8" height="8" rx="1.5" fill="currentColor"/>',
   remove: '<path d="m8 8 8 8m0-8-8 8"/>',
@@ -52,8 +51,8 @@ function iconButton(testId, name, icon, onclick) {
 /**
  * Puts Jarvis into `root` and returns { show(state), hear(level from 0 to 1), place({ right, up, room }) }. Place says
  * to which side of the orb the bar opens, whether the list opens above it, and how much room there is. A state is
- * { mode, text, step, paused, listOpen, work: [{ id, title, detail, status, steps, ask }] }.
- * `does` is told what the user chose: ask, listen, stop, answer, cancel, toggleList, close. It is also told when Jarvis
+ * { mode, text, step, paused, listOpen, work: [{ id, title, detail, status, ask }] }.
+ * `does` is told what the user chose: ask, listen, stop, answer, open, cancel, toggleList, close. It is also told when Jarvis
  * becomes only the orb and when it opens up again: compact(true or false). To move the orb: drag('grab', 'drag' or 'drop',
  * event) and nudge(right, down).
  */
@@ -182,12 +181,14 @@ export function mount(root, does) {
     // The panel already shows the question.
     text.textContent = idle || state.mode === 'asking' ? '' : state.text
     stop.hidden = !['listening', 'working', 'speaking', 'asking'].includes(state.mode)
-    count.hidden = state.work.length === 0
+    const running = inBackground(state.work)
+    const questions = asks(state.work, does)
+    count.hidden = running.length === 0
     badge.hidden = count.hidden
-    for (const number of [count, badge]) number.textContent = String(state.work.length)
+    for (const number of [count, badge]) number.textContent = String(running.length)
     count.setAttribute('aria-expanded', String(state.listOpen))
-    count.setAttribute('aria-label', `Work list: ${summary(state.work)}`)
-    fill(state.listOpen ? [workList(state.work, does)] : asks(state.work, does))
+    count.setAttribute('aria-label', `Work list: ${summary(running)}`)
+    fill(questions.length === 0 && state.listOpen ? [workList(running, does)] : questions)
     if (focused) root.querySelector(`[data-testid="${CSS.escape(focused)}"]`)?.focus()
     fit()
   }
@@ -206,32 +207,16 @@ function approval(item, does) {
       button(`yes-${item.id}`, item.ask.yes, 'main', () => does.answer(item.id, true))))
 }
 
-function workList(work, does) {
-  const lists = grouped(work).map((group) => make('section', { class: group.status },
-    make('h3', {}, group.title),
-    make('ul', {}, ...group.items.map((item) => row(item, does)))))
-  return make('section', { id: 'work-list', class: 'work', 'aria-label': 'Work list' },
-    make('h2', {}, summary(work)), ...lists)
+function workList(running, does) {
+  return make('section', { id: 'work-list', class: 'work', 'aria-label': 'Work in the background' },
+    make('h2', {}, summary(running)),
+    make('ul', {}, ...running.map((item) => row(item, does))))
 }
 
 function row(item, does) {
-  if (item.status === 'needs-you') return make('li', { class: 'asks' }, approval(item, does))
+  const what = make('button', { type: 'button', class: 'what', 'data-testid': `open-${item.id}`, title: 'See what it does', onclick: () => does.open(item.id) },
+    make('strong', {}, item.title),
+    make('span', {}, item.detail))
   return make('li', { 'data-testid': `work-${item.id}` },
-    shape(item.status),
-    make('div', { class: 'what' },
-      make('strong', {}, item.title),
-      make('span', {}, item.detail),
-      item.steps ? stepsOf(item) : null),
-    cancel(item, does))
-}
-
-function stepsOf(item) {
-  const done = item.steps.filter((step) => step.done).length
-  return make('ol', { class: 'steps', 'aria-label': `${done} of ${item.steps.length} steps done` },
-    ...item.steps.map((step) => make('li', step.done ? { class: 'finished' } : {}, step.text)))
-}
-
-function cancel(item, does) {
-  const [name, icon] = item.status === 'doing' ? ['Stop', 'stop'] : ['Remove', 'remove']
-  return iconButton(`cancel-${item.id}`, `${name}: ${item.title}`, icon, () => does.cancel(item.id))
+    shape('doing'), what, iconButton(`cancel-${item.id}`, `Stop: ${item.title}`, 'stop', () => does.cancel(item.id)))
 }

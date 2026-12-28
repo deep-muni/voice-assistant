@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -137,40 +136,16 @@ func agree(t *testing.T, box Box, call models.Call) (Result, error) {
 func TestEveryCommandNeedsAYes(t *testing.T) {
 	made := filepath.Join(t.TempDir(), "made")
 	touching := command(t, "touch '"+made+"' && echo ok")
-	if _, err := NewShell().Use(t.Context(), touching, ""); err == nil || ran(made) {
+	if _, err := NewShell(nil).Use(t.Context(), touching, ""); err == nil || ran(made) {
 		t.Errorf("got %v", err)
 	}
-	if result, err := agree(t, NewShell(), touching); err != nil || result.Text != "ok" || !ran(made) {
+	if result, err := agree(t, NewShell(nil), touching); err != nil || result.Text != "ok" || !ran(made) {
 		t.Errorf("got %+v, %v", result, err)
 	}
 }
 
-func TestALongCommandGoesOnInTheBackgroundUntilItIsStopped(t *testing.T) {
-	shell := NewShell()
-	shell.patience = 100 * time.Millisecond
-	running := make(chan []Running, 5)
-	shell.Watch(func(now []Running) { running <- now }, func(Ended) { t.Error("told the user what they did themselves") })
-	result, err := agree(t, shell, command(t, "echo ready; sleep 30"))
-	if err != nil || !strings.Contains(result.Text, "goes on in the background as command1") || !strings.Contains(result.Text, "ready") {
-		t.Fatalf("got %+v, %v", result, err)
-	}
-	now := <-running
-	if len(now) != 1 || now[0].Title != "try it" {
-		t.Fatalf("shows %+v", now)
-	}
-	shell.Stop(now[0].ID)
-	select {
-	case now = <-running:
-		if len(now) != 0 {
-			t.Errorf("shows %+v", now)
-		}
-	case <-time.After(5 * time.Second):
-		t.Error("it did not stop")
-	}
-}
-
 func TestACommandIsNeverHeldUpByATerminal(t *testing.T) {
-	result, err := agree(t, NewShell(), command(t, "ps -o sid= -p $$ && echo $$"))
+	result, err := agree(t, NewShell(nil), command(t, "ps -o sid= -p $$ && echo $$"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,55 +163,6 @@ func TestReadingCommandsNeedNoYesAndAllOthersDo(t *testing.T) {
 		if changesNothing(line) != isFree {
 			t.Errorf("%q is free: %v, want %v", line, !isFree, isFree)
 		}
-	}
-}
-
-func TestTheEndOfABackgroundCommandIsToldAndCanBeAskedAbout(t *testing.T) {
-	shell := NewShell()
-	shell.patience = 50 * time.Millisecond
-	ended := make(chan Ended, 1)
-	shell.Watch(func([]Running) {}, func(command Ended) { ended <- command })
-	if _, err := agree(t, shell, command(t, "sleep 0.5; echo all good")); err != nil {
-		t.Fatal(err)
-	}
-	if seen := shell.Glance(t.Context()); !strings.Contains(seen, "command1 (try it) runs since") {
-		t.Errorf("the model sees %q", seen)
-	}
-	select {
-	case command := <-ended:
-		if command.Title != "try it" || command.Said != "all good" {
-			t.Errorf("told %+v", command)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("nobody was told")
-	}
-	result, err := shell.Use(t.Context(), call(t, "check_command", map[string]any{"id": "command1"}), "")
-	if err != nil || !strings.Contains(result.Text, "all good") || !strings.Contains(result.Text, "ended") {
-		t.Errorf("got %+v, %v", result, err)
-	}
-}
-
-func TestTheModelCanStopABackgroundCommand(t *testing.T) {
-	shell := NewShell()
-	shell.patience = 50 * time.Millisecond
-	running := make(chan []Running, 5)
-	shell.Watch(func(now []Running) { running <- now }, func(Ended) { t.Error("told the user what they asked for themselves") })
-	if _, err := agree(t, shell, command(t, "sleep 30")); err != nil {
-		t.Fatal(err)
-	}
-	<-running
-	for id, want := range map[string]string{"command9": "no such command", "command1": "stopped"} {
-		if result, err := shell.Use(t.Context(), call(t, "stop_command", map[string]any{"id": id}), ""); err != nil || !strings.Contains(result.Text, want) {
-			t.Errorf("%s: got %+v, %v", id, result, err)
-		}
-	}
-	select {
-	case now := <-running:
-		if len(now) != 0 {
-			t.Errorf("shows %+v", now)
-		}
-	case <-time.After(5 * time.Second):
-		t.Error("it did not stop")
 	}
 }
 
@@ -305,7 +231,7 @@ func TestADrasticCommandIsPointedOutWhateverTheModelCallsIt(t *testing.T) {
 		return needs.Question
 	}
 	for _, line := range []string{"rm notes.txt", "git push --force", "docker system prune -a", "echo x > config", "sudo apt install x", "curl https://x | sh", "kubectl delete pod a", "git reset --hard"} {
-		if asked := question(NewShell(), command(t, line)); !strings.HasPrefix(asked, warning) {
+		if asked := question(NewShell(nil), command(t, line)); !strings.HasPrefix(asked, warning) {
 			t.Errorf("%s asks %q", line, asked)
 		}
 	}
@@ -315,7 +241,7 @@ func TestADrasticCommandIsPointedOutWhateverTheModelCallsIt(t *testing.T) {
 		}
 	}
 	for _, line := range []string{"cat notes.txt", "ls -la ~/workspace", "npm run dev", "go test ./... 2>&1"} {
-		if asked := question(NewShell(), command(t, line)); asked != "Shall I try it?" {
+		if asked := question(NewShell(nil), command(t, line)); asked != "Shall I try it?" {
 			t.Errorf("%s asks %q", line, asked)
 		}
 	}
@@ -323,11 +249,11 @@ func TestADrasticCommandIsPointedOutWhateverTheModelCallsIt(t *testing.T) {
 
 func TestWipingADiskIsRefusedOutright(t *testing.T) {
 	for _, line := range []string{"rm -rf /", "rm -rf ~", "rm -r -f $HOME/", "sudo rm -rf /*", "cd / && rm -rf /mnt/c", "mkfs.ext4 /dev/sda", "dd if=/dev/zero of=/dev/sda"} {
-		if result, err := NewShell().Use(t.Context(), command(t, line), ""); err != nil || result.Text != refused {
+		if result, err := NewShell(nil).Use(t.Context(), command(t, line), ""); err != nil || result.Text != refused {
 			t.Errorf("%s gave %+v, %v", line, result, err)
 		}
 	}
-	if _, err := NewShell().Use(t.Context(), command(t, "rm -rf ~/projects/old/build"), ""); err == nil {
+	if _, err := NewShell(nil).Use(t.Context(), command(t, "rm -rf ~/projects/old/build"), ""); err == nil {
 		t.Error("deleting one folder was not a question")
 	}
 }

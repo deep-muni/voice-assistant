@@ -12,7 +12,7 @@ var (
 	// noRequest is what people say while they think, or to confirm what they heard.
 	noRequest = regexp.MustCompile(`(?i)^\W*(?:(?:m+|h+m+|u+h+|u+m+|a+h+|oh|yeah|yep|yes|ok|okay|right|alright|cool|great|nice)\W*)+$`)
 	hush      = regexp.MustCompile(leadIn + `(?:stop(?: (?:it|talking|listening))?|quiet|be quiet|shut up|` + alone + `|enough|cancel|never ?mind|thanks|thank you)` + leadOut)
-	farewell  = regexp.MustCompile(leadIn + `(?:(?:(?:go|be|stay|get|put yourself) (?:back )?(?:in|on|to|into) (?:the )?)?stand[ -]?by(?: mode)?|good ?bye|bye|bye[ -]?bye|by by|see you(?: later| soon| tomorrow)?|good ?night|go (?:back )?to sleep|that's all|that is all|that will be all|that'll be all)` + leadOut)
+	farewell  = regexp.MustCompile(leadIn + `(?:(?:(?:go|be|stay|get|put yourself) (?:back )?(?:in|on|to|into) (?:the )?)?(?:stand|strand|stan)[ -]?by(?: mode)?|good ?bye|bye|bye[ -]?bye|by by|see you(?: later| soon| tomorrow)?|good ?night|go (?:back )?to sleep|that's all|that is all|that will be all|that'll be all)` + leadOut)
 )
 
 func isNoRequest(sentence string) bool { return noRequest.MatchString(sentence) }
