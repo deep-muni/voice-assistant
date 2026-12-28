@@ -176,6 +176,12 @@ func TestReadingCommandsNeedNoYesAndAllOthersDo(t *testing.T) {
 		"date": true, "date +%H:%M": true, "ls -la /tmp": true, "git -C /tmp status": true, "df -h": true,
 		"date -s tomorrow": false, "ls; rm x": false, "ls $(rm x)": false, "ls > x": false, "ls `rm x`": false, "ls\nrm x": false, "date\n": false,
 		"cat notes": false, "git push": false, "git diff --output=x": false, "hostname new": false, "find . -delete": false, "which x && rm x": false, "docker rm x": false,
+		"alias | grep -i server": true, "find ~ -maxdepth 5 -iname 'my project' -not -path '*/node_modules/*' 2>/dev/null | head -20": true,
+		"ls ~/work && git -C ~/work log --oneline -5": true, `ps aux | grep "node" | wc -l`: true, "git log --since='7 days ago'": true,
+		"alias x='rm y'": false, "find . -name x -exec rm {} +": false, "find . '-del'ete": false, "find . -fprintf x y": false, "alias | tee x": false,
+		"ls | xargs rm": false, "ls | grep x ~/.netrc": false, "ls | grep -f ~/.netrc": false, "ls | sort -o x": false, "ls | uniq - x": false,
+		"ls & rm x": false, "ls 2>/dev/nullx": false, "ls 2>x": false, "ls || rm x": false, `ls "$(rm x)"`: false, `ls "a`: false, "git log --output=x": false,
+		"git branch new": false, "git log --since=x --output=y": false, "grep x ~/.netrc": false, "du --files0-from=x": false, "": false, "ls |": false,
 	} {
 		if changesNothing(line) != isFree {
 			t.Errorf("%q is free: %v, want %v", line, !isFree, isFree)
@@ -257,7 +263,7 @@ func TestADrasticCommandIsPointedOutWhateverTheModelCallsIt(t *testing.T) {
 			t.Errorf("az %s asks %q", line, asked)
 		}
 	}
-	for _, line := range []string{"cat notes.txt", "ls -la ~/workspace", "npm run dev", "go test ./... 2>&1"} {
+	for _, line := range []string{"cat notes.txt", "touch ~/workspace", "npm run dev", "go test ./... 2>&1"} {
 		if asked := question(NewShell(nil), command(t, line)); asked != "Shall I try it?" {
 			t.Errorf("%s asks %q", line, asked)
 		}
