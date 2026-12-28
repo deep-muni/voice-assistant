@@ -15,6 +15,8 @@ internal static class Screen
     /// <summary>Places inside something are given in hundredths of a percent.</summary>
     private const int Whole = 10000;
     private const string NotInside = "Those are not points inside it.";
+    private const string TerminalClass = "TermControl";
+    private const int LongestShown = 4000;
     private const string Gone = "That is no longer there. Read the window again.";
 
     private static readonly UIA_PROPERTY_ID[] Wanted =
@@ -127,7 +129,7 @@ internal static class Screen
         Mouse.Click(window, spot.X, spot.Y, how);
     }
 
-    public static void Type(nint window, int number, string expected, string text)
+    public static void Type(nint window, int number, string expected, string text, bool isTerminal)
     {
         OpenWindows.BringToFront(window);
         if (number != 0)
@@ -136,14 +138,14 @@ internal static class Screen
             RefusePassword(target.Element);
             target.Element.SetFocus();
         }
-        MayGetKeys(window);
+        MayGetKeys(window, isTerminal);
         Keyboard.Type(text);
     }
 
-    public static void Press(nint window, string keys)
+    public static void Press(nint window, string keys, bool isTerminal)
     {
         OpenWindows.BringToFront(window);
-        MayGetKeys(window);
+        MayGetKeys(window, isTerminal);
         Keyboard.Press(keys);
     }
 
@@ -229,7 +231,7 @@ internal static class Screen
     private const int TimedOut = unchecked((int)0x80131505);
 
     /// <summary>Fails closed: when Windows does not say where the keys would go, none are sent.</summary>
-    private static void MayGetKeys(nint window)
+    private static void MayGetKeys(nint window, bool isTerminal)
     {
         IUIAutomationElement focused;
         try
@@ -241,9 +243,9 @@ internal static class Screen
         {
             throw new DesktopException("I can't tell where the text would go.");
         }
-        if (NameOf(focused).Contains("terminal", StringComparison.OrdinalIgnoreCase))
+        if (!isTerminal && (focused.CurrentClassName.ToString() == TerminalClass || NameOf(focused).Contains("terminal", StringComparison.OrdinalIgnoreCase)))
         {
-            throw new DesktopException("I don't type in terminals. Use a command instead.");
+            throw new DesktopException("That is a terminal. Read the window again before typing there.");
         }
         OpenWindows.MustBeInFront(window);
     }
@@ -264,6 +266,26 @@ internal static class Screen
             : throw new DesktopException("That can't be seen at the moment.");
     }
 
+    /// <summary>The newest lines of a terminal, or nothing when it does not tell them.</summary>
+    private static string Shown(IUIAutomationElement terminal)
+    {
+        try
+        {
+            if (terminal.GetCurrentPattern(UIA_PATTERN_ID.UIA_TextPatternId) is not IUIAutomationTextPattern text)
+            {
+                return "";
+            }
+            var visible = text.GetVisibleRanges();
+            var lines = Enumerable.Range(0, visible.Length).SelectMany(i => visible.GetElement(i).GetText(-1).ToString().ReplaceLineEndings("\n").Split('\n'));
+            var all = string.Join('\n', lines.Select(line => line.TrimEnd())).Trim();
+            return all.Length <= LongestShown ? all : all[^LongestShown..];
+        }
+        catch (COMException)
+        {
+            return "";
+        }
+    }
+
     private static ElementInfo? Describe(IUIAutomationElement element, nint window, Area whole)
     {
         var type = (UIA_CONTROLTYPE_ID)(Cached<int>(element, UIA_ControlTypePropertyId));
@@ -280,6 +302,11 @@ internal static class Screen
             }
             kind = "area";
             value = $"{area[2]:0} × {area[3]:0} pixels";
+        }
+        if (Text(element, UIA_ClassNamePropertyId) == TerminalClass || (type == UIA_EditControlTypeId && name.Contains("terminal", StringComparison.OrdinalIgnoreCase)))
+        {
+            kind = "terminal";
+            value = Shown(element);
         }
         if (name.Length == 0 && value.Length == 0 && kind is "text" or "image")
         {

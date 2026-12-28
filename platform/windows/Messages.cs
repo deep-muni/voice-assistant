@@ -20,6 +20,9 @@ internal sealed record Request
     /// <summary>The name it had when it was read.</summary>
     public string Expected { get; set; } = "";
     public IReadOnlyList<int> Points { get; set; } = [];
+
+    /// <summary>Jarvis knows that this goes to a terminal, and has asked where that is needed.</summary>
+    public bool Terminal { get; set; }
 }
 
 /// <summary>One line of JSON back. An empty error means it worked.</summary>

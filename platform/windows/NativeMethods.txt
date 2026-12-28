@@ -1,6 +1,7 @@
 IUIAutomation2
 CUIAutomation8
 IUIAutomationInvokePattern
+IUIAutomationTextPattern
 UIA_PROPERTY_ID
 UIA_PATTERN_ID
 UIA_CONTROLTYPE_ID

@@ -41,11 +41,11 @@ func (d *desk) Click(_ context.Context, _ Window, element Element, _ string, pla
 	}
 	return nil
 }
-func (d *desk) Type(_ context.Context, _ Window, _ Element, text string) error {
+func (d *desk) Type(_ context.Context, _ Window, _ Element, text string, _ bool) error {
 	d.typed = append(d.typed, text)
 	return nil
 }
-func (d *desk) Press(_ context.Context, _ Window, keys string) error {
+func (d *desk) Press(_ context.Context, _ Window, keys string, _ bool) error {
 	d.pressed = append(d.pressed, keys)
 	return nil
 }
@@ -207,13 +207,6 @@ func TestEnterSearchesButDoesNotOpenAFullAddress(t *testing.T) {
 				t.Errorf("%q: got %v", text, err)
 			}
 		})
-	}
-}
-
-func TestNothingIsTypedInATerminal(t *testing.T) {
-	terminal := in("WindowsTerminal", "zsh")
-	if _, said, err := use(t, terminal, "type_text", `{"text":"rm notes"}`); err != nil || terminal.touched() != 0 || !strings.Contains(said, "run_command") {
-		t.Errorf("said %q, %v", said, err)
 	}
 }
 

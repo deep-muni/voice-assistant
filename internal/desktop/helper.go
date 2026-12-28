@@ -39,6 +39,8 @@ type request struct {
 	Element  int    `json:"element,omitempty"`
 	Expected string `json:"expected,omitempty"`
 	Points   []int  `json:"points,omitempty"`
+	// Terminal means that it is meant for a terminal.
+	Terminal bool `json:"terminal,omitempty"`
 }
 
 type reply struct {
@@ -107,13 +109,13 @@ func (h *Helper) Click(ctx context.Context, window Window, element Element, how 
 	return err
 }
 
-func (h *Helper) Type(ctx context.Context, window Window, element Element, text string) error {
-	_, err := h.ask(ctx, request{Action: "type", Window: window.ID, Element: element.Number, Expected: element.Name, Value: text})
+func (h *Helper) Type(ctx context.Context, window Window, element Element, text string, isTerminal bool) error {
+	_, err := h.ask(ctx, request{Action: "type", Window: window.ID, Element: element.Number, Expected: element.Name, Value: text, Terminal: isTerminal})
 	return err
 }
 
-func (h *Helper) Press(ctx context.Context, window Window, keys string) error {
-	_, err := h.ask(ctx, request{Action: "press", Window: window.ID, Value: keys})
+func (h *Helper) Press(ctx context.Context, window Window, keys string, isTerminal bool) error {
+	_, err := h.ask(ctx, request{Action: "press", Window: window.ID, Value: keys, Terminal: isTerminal})
 	return err
 }
 

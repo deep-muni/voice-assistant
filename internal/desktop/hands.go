@@ -44,8 +44,9 @@ type Screen interface {
 	Picture(ctx context.Context, window Window) (Picture, error)
 	// Click takes a place inside the element as x and y in hundredths of a percent, or nothing for its middle.
 	Click(ctx context.Context, window Window, element Element, how string, place []int) error
-	Type(ctx context.Context, window Window, element Element, text string) error
-	Press(ctx context.Context, window Window, keys string) error
+	// Type and Press refuse to work in a terminal unless that is known, because other rules count there.
+	Type(ctx context.Context, window Window, element Element, text string, isTerminal bool) error
+	Press(ctx context.Context, window Window, keys string, isTerminal bool) error
 	Draw(ctx context.Context, window Window, element Element, points []int) (appeared bool, err error)
 	Scroll(ctx context.Context, window Window, element Element, direction string) error
 }
@@ -59,6 +60,7 @@ type Hands struct {
 	elements  []Element
 	typedIn   Element
 	typed     string
+	line      typedLine
 }
 
 // NewHands takes the names of apps and websites that Jarvis never looks into.
@@ -76,7 +78,7 @@ func (h *Hands) Offers() []models.Tool {
 		{Name: "click", Demanding: true, Description: "Click something in the window that was read last. It returns the window as it is afterwards.",
 			Parameters: asked(map[string]any{"number": number, "how": map[string]any{"type": "string", "enum": []string{"double", "right"}, "description": "Leave it out for a normal click"},
 				"at": map[string]any{"type": "array", "items": map[string]any{"type": "number"}, "description": "Only to hit one place inside something big, such as a spot in a picture to fill with colour: [x, y] in percent of it, from its top left, as for drawing. Look at the picture first."}}, "number")},
-		{Name: "type_text", Demanding: true, Description: "Type text in the window that was read last. It does not work in terminals. It also works without a field: in a calculator, type a whole sum such as 12*3= instead of clicking its keys.",
+		{Name: "type_text", Demanding: true, Description: "Type text in the window that was read last. In a terminal, end the text with a line break when the user wants the line run, and look up how a command is written before you type it. It also works without a field: in a calculator, type a whole sum such as 12*3= instead of clicking its keys.",
 			Parameters: asked(map[string]any{"text": text("The text"), "number": map[string]any{"type": "integer", "description": "The field; leave it out to type where the cursor is"}}, "text")},
 		{Name: "press_keys", Demanding: true, Description: "Press a key or keys together in the window that was read last. It returns the window as it is afterwards.",
 			Parameters: asked(map[string]any{"keys": text(`Such as "enter", "ctrl+s" or "alt+left"; the same key several times as "right right right"`)}, "keys")},
@@ -155,7 +157,7 @@ func (h *Hands) act(ctx context.Context, tool string, asked handCall, agreed str
 	if err := h.refresh(ctx); err != nil {
 		return "", err
 	}
-	if err := h.mayTouch(h.window); err != nil {
+	if err := h.mayTouch(h.window, tool); err != nil {
 		return "", err
 	}
 	element, err := h.element(asked.Number)
@@ -177,6 +179,11 @@ func (h *Hands) act(ctx context.Context, tool string, asked handCall, agreed str
 		}
 		return h.thenLook(ctx, fmt.Sprintf("Clicked %s %q", element.Kind, element.Name), h.screen.Click(ctx, h.window, element, asked.How, place))
 	case "type_text":
+		if isTerminal, err := h.isInTerminalNow(ctx, element); err != nil {
+			return "", err
+		} else if isTerminal {
+			return h.typeLine(ctx, element, asked.Text, agreed)
+		}
 		if err := h.beforeTyping(element, asked.Text).unless(agreed); err != nil {
 			return "", err
 		}
@@ -203,6 +210,10 @@ func (h *Hands) press(ctx context.Context, asked, agreed string) (string, error)
 	if len(all) == 0 || len(all) > mostPresses {
 		return "", fmt.Errorf("press between 1 and %d keys", mostPresses)
 	}
+	isTerminal, err := h.isInTerminalNow(ctx, Element{})
+	if err != nil {
+		return "", err
+	}
 	for _, keys := range all {
 		if !knownKeys.MatchString(keys) {
 			return "", fmt.Errorf("there is no key called %q", keys)
@@ -211,7 +222,14 @@ func (h *Hands) press(ctx context.Context, asked, agreed string) (string, error)
 		if len(all) > 1 && (!harmlessKeys.MatchString(keys) || pressing.MatchString(keys)) {
 			return "", fmt.Errorf("press %q by itself", keys)
 		}
-		if err := h.beforeKeys(keys).unless(agreed); err != nil {
+		caution, err := h.beforeKeys(keys), error(nil)
+		if isTerminal {
+			caution, err = h.beforeKeyInTerminal(keys)
+		}
+		if err != nil {
+			return "", err
+		}
+		if err := caution.unless(agreed); err != nil {
 			return "", err
 		}
 	}
@@ -219,9 +237,12 @@ func (h *Hands) press(ctx context.Context, asked, agreed string) (string, error)
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}
-		if err := h.screen.Press(context.WithoutCancel(ctx), h.window, keys); err != nil {
+		if err := h.screen.Press(context.WithoutCancel(ctx), h.window, keys, isTerminal); err != nil {
 			return "", err
 		}
+	}
+	if isTerminal {
+		h.line = typedLine{}
 	}
 	return h.thenLook(ctx, "Pressed "+asked, nil)
 }
@@ -248,7 +269,7 @@ func (h *Hands) read(ctx context.Context, name string) (string, error) {
 			return "", err
 		}
 	}
-	h.window, h.typedIn, h.typed = window, Element{}, ""
+	h.window, h.typedIn, h.typed, h.line = window, Element{}, "", typedLine{}
 	return h.look(ctx)
 }
 
@@ -356,17 +377,42 @@ func (h *Hands) element(number json.Number) (Element, error) {
 	return Element{}, fmt.Errorf("the window has no number %s; read it again", number)
 }
 
+// typeLine types where the cursor of a terminal is. A line break at the end runs the line.
+func (h *Hands) typeLine(ctx context.Context, element Element, text, agreed string) (string, error) {
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	next, caution, err := h.beforeTypingALine(element, text)
+	if err != nil {
+		return "", err
+	}
+	if err := caution.unless(agreed); err != nil {
+		return "", err
+	}
+	// The name of a terminal's own window changes with every program, so it can't be found again by its name.
+	if isOneOf(h.window, terminals) {
+		element = Element{}
+	}
+	h.line = next
+	if _, err := h.typeText(ctx, element, text); err != nil {
+		return "", err
+	}
+	if !strings.HasSuffix(text, "\n") {
+		return "Typed, but nothing runs before enter is pressed. Press it only when the user wants that.", nil
+	}
+	return h.thenLook(ctx, "Typed and entered", nil)
+}
+
 func (h *Hands) typeText(ctx context.Context, element Element, text string) (string, error) {
 	letters := []rune(text)
 	if len(letters) == 0 || len(letters) > mostText {
 		return "", fmt.Errorf("the text has to be between 1 and %d letters long", mostText)
 	}
+	isTerminal := h.isInTerminal(element)
 	for part := range slices.Chunk(letters, typedAtOnce) {
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}
 		// A request is always finished, so no key or button stays pressed when the user stops Jarvis.
-		if err := h.screen.Type(context.WithoutCancel(ctx), h.window, element, string(part)); err != nil {
+		if err := h.screen.Type(context.WithoutCancel(ctx), h.window, element, string(part), isTerminal); err != nil {
 			return "", err
 		}
 		if element.Number != 0 {
