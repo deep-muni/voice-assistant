@@ -9,11 +9,6 @@ const looks = {
   asking: { pace: 0.5, colours: ['#4a12c4', '#b567ff', '#fbe9ff'] },
   problem: { pace: 0.4, colours: ['#6a0714', '#ff3b4e', '#ffe1e1'] },
 }
-/** Which look fits the state. Grey is only for when Jarvis does not listen. */
-export function lookOf({ mode, paused, listens }) {
-  if (mode === 'done') return listens ? 'listening' : 'idle'
-  return mode === 'idle' && paused ? 'paused' : mode
-}
 
 const calmFramesSkipped = 3
 const reaction = 0.18

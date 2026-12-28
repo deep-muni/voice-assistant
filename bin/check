@@ -22,7 +22,11 @@ other_systems() {
   for system in darwin windows; do CGO_ENABLED=0 GOOS=$system go vet $portable || return 1; done
 }
 windows_part() { dotnet test platform/windows.tests -p:RestoreLockedMode=true --artifacts-path build/check --nologo -v quiet; }
-page() { node --test 'ui/*.test.js'; }
+page() {
+  # The page needs no packages, only its tests do.
+  [ ui/node_modules/.package-lock.json -nt ui/package-lock.json ] || npm ci --prefix ui --ignore-scripts --no-audit --no-fund || return 1
+  node --test 'ui/*.test.js'
+}
 online_voice() { (cd platform/online-voice && python3 -m unittest); }
 
 parts='formatting suspicious tests coverage other_systems page online_voice'

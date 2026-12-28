@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Only for the tests of the page. The page itself needs no packages.",
+  "scripts": { "test": "node --test" },
+  "devDependencies": { "jsdom": "31.3.0" }
+}

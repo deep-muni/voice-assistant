@@ -80,7 +80,7 @@ Jarvis is built as ports and adapters (hexagonal architecture). The core decides
 | `platform` | What differs between operating systems |
 | `process` | Runs programs, for the other adapters |
 
-`internal/app` puts it all together with the settings from `jarvis.toml`. Names of apps, websites, models and programs are settings, never code. The Windows part is built the same way, in C#: `platform/windows.core` holds its rules and ports, `platform/windows` connects them to Windows and shows the window, and `platform/windows.tests` tries the rules on a pretend computer, so they run on any system. `ui` holds the page in the window (`ui/preview.html` shows every state through a local web server). `platform/online-voice` is the only Python: a small program of its own that reaches the online voice, named under `online_reader` in `jarvis.toml`.
+`internal/app` puts it all together with the settings from `jarvis.toml`. Names of apps, websites, models and programs are settings, never code. The Windows part is built the same way, in C#: `platform/windows.core` holds its rules and ports, `platform/windows` connects them to Windows and shows the window, and `platform/windows.tests` tries the rules on a pretend computer, so they run on any system. `ui` holds the page in the window, which decides what to show in `view.js` and needs no packages except for its tests (`ui/preview.html` shows every state through a local web server). `platform/online-voice` is the only Python: a small program of its own that reaches the online voice, named under `online_reader` in `jarvis.toml`.
 
 **To add something**, no other part has to change:
 
