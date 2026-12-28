@@ -57,7 +57,7 @@ It is being rebuilt so that it runs without Claude Code, with any AI model or no
 ```sh
 bin/setup                                                  # speech models; skip it if you already ran it
 bin/build                                                  # needs Go, a C compiler and the .NET SDK (10 or newer)
-build/jarvis/jarvis -voice                                 # the window; talk or type
+bin/background on                                          # start with Windows, and now
 build/jarvis/jarvis "open notepad and put it on the left"  # one request
 build/jarvis/jarvis                                        # keep typing requests here
 build/jarvis/jarvis -test-models                           # try the AI models in jarvis.toml
@@ -65,8 +65,9 @@ build/jarvis/jarvis -test-models                           # try the AI models i
 
 What it can do: open apps; bring forward, arrange, minimise and maximise windows; switch desktops; change the volume; tell the time and date. Anything else needs an AI model, set in `jarvis.toml`.
 
-- **The window** shows what Jarvis hears and does. When idle it is only the orb; point at it to type. Press the orb to talk without its name, Stop to end what it is doing, and the number for the list of work. Closing the window ends Jarvis. It needs Microsoft's WebView2, which comes with Windows 11.
-- **Privacy**: hearing and speaking run on this computer. Speech that is not meant for Jarvis is not shown or kept, and it does not listen while another app uses the microphone. Requests go to an AI model only when their wording is not enough, and only to the one in your settings.
+- **The window** shows what Jarvis hears and does. When idle it is only the orb; point at it to type. The orb shows what it is doing: blue with rings coming in while it listens, a violet swirl while it thinks, a green sound wave while it speaks. Drag the orb to any place on any screen, and it stays there; the arrow keys move it too. Press the orb to talk without its name, Stop to end what it is doing, and the number for the list of work. It needs Microsoft's WebView2, which comes with Windows 11.
+- **In the background**: `bin/background on` starts Jarvis whenever you sign in to Windows, without a terminal, and again if it fails. The ✕ in the window closes it until you next sign in. `bin/background start` opens it again, `off` stops it from starting by itself, `status` tells how it stands. It never listens without its window.
+- **Privacy**: hearing runs on this computer. What Jarvis says is sent to Microsoft to be read aloud; empty `online` in `jarvis.toml` to use the voice on this computer instead. Speech that is not meant for Jarvis is not shown or kept, and it does not listen while another app uses the microphone. Requests go to an AI model only when their wording is not enough, and only to the one in your settings.
 - **No exe is added to Windows**: Microsoft's own `dotnet` runs a small package from this folder. WebView2 keeps its files in `%LOCALAPPDATA%\VoiceAssistant`.
 - **Not yet**: interrupting it by voice, clicking and typing in apps, handing work to Claude Code.
 
@@ -87,6 +88,7 @@ Go decides everything. The part for Windows only does what Go asks, one line of 
 | `internal/models` | AI models, replaceable in the settings |
 | `internal/desktop` | Finding apps and windows, and talking to the system's helper |
 | `platform/windows` | The Windows part, in C#: the helper and the window |
+| `jarvis/audio/online_voice_server.py` | Reaches the online voice, shared with the Python version |
 | `ui` | The page in the window; `ui/preview.html` shows every state through a local web server |
 
 **To add an ability**, add it to `internal/commands` (its wording), `internal/desktop` (the rule) and `platform/windows/Actions.cs` (the action), and to `internal/assistant/tools.go` if an AI model may use it too.
