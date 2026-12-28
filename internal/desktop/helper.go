@@ -48,6 +48,8 @@ type reply struct {
 	Windows         []Window  `json:"windows"`
 	Elements        []Element `json:"elements"`
 	Volume          int       `json:"volume"`
+	Appeared        bool      `json:"appeared"`
+	Picture         Picture   `json:"picture"`
 	MicrophoneUsers []string  `json:"microphoneUsers"`
 }
 
@@ -115,9 +117,10 @@ func (h *Helper) Press(ctx context.Context, window Window, keys string) error {
 	return err
 }
 
-func (h *Helper) Drag(ctx context.Context, window Window, element Element, points []int) error {
-	_, err := h.ask(ctx, request{Action: "drag", Window: window.ID, Element: element.Number, Expected: element.Name, Points: points})
-	return err
+// Draw reports whether something new can be seen where the line should be.
+func (h *Helper) Draw(ctx context.Context, window Window, element Element, points []int) (appeared bool, err error) {
+	answer, err := h.ask(ctx, request{Action: "drag", Window: window.ID, Element: element.Number, Expected: element.Name, Points: points})
+	return answer.Appeared, err
 }
 
 func (h *Helper) Scroll(ctx context.Context, window Window, element Element, direction string) error {

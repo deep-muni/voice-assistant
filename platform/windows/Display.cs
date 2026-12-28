@@ -9,6 +9,15 @@ static partial class Display
 
     public static void UseRealPixels() => SetProcessDpiAwarenessContext(PerMonitorV2);
 
+    /// <summary>The area of all screens together, whose top left need not be 0, 0.</summary>
+    public static Area AllScreens()
+    {
+        const int left = 76, top = 77, width = 78, height = 79;
+        return new Area(GetSystemMetrics(left), GetSystemMetrics(top), GetSystemMetrics(left) + GetSystemMetrics(width), GetSystemMetrics(top) + GetSystemMetrics(height));
+    }
+
+    [LibraryImport("user32.dll")]
+    private static partial int GetSystemMetrics(int which);
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetProcessDpiAwarenessContext(nint context);

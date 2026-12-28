@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <!-- Runs on any .NET from 8 up, so it uses whichever Windows already has. No exe is made: "dotnet jarvis-desktop.dll" starts it. -->
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <RollForward>LatestMajor</RollForward>
     <CheckEolTargetFramework>false</CheckEolTargetFramework>
     <UseAppHost>false</UseAppHost>

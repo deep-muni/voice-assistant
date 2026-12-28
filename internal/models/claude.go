@@ -125,10 +125,10 @@ type claudeEvent struct {
 	Text   string `json:"result"`
 }
 
-func (p *claudeProcess) ask(ctx context.Context, conversation string) (string, error) {
+func (p *claudeProcess) ask(ctx context.Context, conversation []claudePart) (string, error) {
 	defer p.stop()
 	defer context.AfterFunc(ctx, p.kill)()
-	question := map[string]any{"type": "user", "message": map[string]string{"role": "user", "content": conversation}}
+	question := map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": conversation}}
 	if err := errors.Join(json.NewEncoder(p.input).Encode(question), p.input.Close()); err != nil {
 		return "", fmt.Errorf("ask Claude Code: %w", err)
 	}
@@ -166,7 +166,7 @@ func (c *claudeCode) arguments(instructions string) []string {
 	return arguments
 }
 
-func claudeWords(question Question) (instructions, conversation string, err error) {
+func claudeWords(question Question) (instructions string, conversation []claudePart, err error) {
 	instructions = question.Instructions
 	if len(question.Tools) > 0 {
 		functions := make([]chatFunction, len(question.Tools))
@@ -175,7 +175,7 @@ func claudeWords(question Question) (instructions, conversation string, err erro
 		}
 		tools, err := json.Marshal(functions)
 		if err != nil {
-			return "", "", err
+			return "", nil, err
 		}
 		instructions += fmt.Sprintf(howToCall, tools)
 	}
@@ -184,15 +184,34 @@ func claudeWords(question Question) (instructions, conversation string, err erro
 	writer := json.NewEncoder(&lines)
 	for _, message := range question.Conversation {
 		if err := writer.Encode(claudeLine{From: message.From, Text: message.Text, Calls: callsAsWritten(message.Calls)}); err != nil {
-			return "", "", err
+			return "", nil, err
 		}
 	}
 	if question.Situation != "" {
 		if err := writer.Encode(claudeLine{From: Computer, Text: question.Situation}); err != nil {
-			return "", "", err
+			return "", nil, err
 		}
 	}
-	return instructions, lines.String(), nil
+	conversation = []claudePart{{Type: "text", Text: lines.String()}}
+	for _, message := range question.Conversation {
+		if message.Picture != nil {
+			conversation = append(conversation, claudePart{Type: "image", Source: &claudePicture{Type: "base64", MediaType: "image/png", Data: message.Picture}})
+		}
+	}
+	return instructions, conversation, nil
+}
+
+// claudePart is a text or a picture.
+type claudePart struct {
+	Type   string         `json:"type"`
+	Text   string         `json:"text,omitempty"`
+	Source *claudePicture `json:"source,omitempty"`
+}
+
+type claudePicture struct {
+	Type      string `json:"type"`
+	MediaType string `json:"media_type"`
+	Data      []byte `json:"data"`
 }
 
 type claudeLine struct {

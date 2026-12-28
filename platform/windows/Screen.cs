@@ -9,7 +9,7 @@ namespace Jarvis.Desktop;
 /// <summary>Reads what is in a window and works with it, through the interface Windows has for screen readers.</summary>
 internal static class Screen
 {
-    private const int MostElements = 220, LongestName = 160, LongestValue = 1500, MostKnown = 5000;
+    private const int MostElements = 220, LongestName = 160, LongestValue = 1500, MostKnown = 5000, MostTexts = 6000, LongestChecked = 50000;
     private const uint PatienceWithApps = 4000;
     private const double LargePart = 0.08;
     private const string Gone = "That is no longer there. Read the window again.";
@@ -72,6 +72,34 @@ internal static class Screen
         return read;
     }
 
+    /// <summary>All texts that can be seen in a window, however many, so that none of them is overlooked before a picture is shown to anyone.</summary>
+    public static IEnumerable<TextPlace> Texts(nint window)
+    {
+        var request = Automation.CreateCacheRequest();
+        foreach (var property in (ReadOnlySpan<UIA_PROPERTY_ID>)[UIA_NamePropertyId, UIA_ValueValuePropertyId, UIA_IsPasswordPropertyId, UIA_BoundingRectanglePropertyId])
+        {
+            request.AddProperty(property);
+        }
+        var visible = Automation.CreatePropertyCondition(UIA_IsOffscreenPropertyId, false);
+        var all = Automation.ElementFromHandle((HWND)window).FindAllBuildCache(TreeScope.TreeScope_Descendants, visible, request);
+        if (all.Length > MostTexts)
+        {
+            throw new DesktopException("There is too much in that window to check a picture of it for secrets.");
+        }
+        for (var i = 0; i < all.Length; i++)
+        {
+            var element = all.GetElement(i);
+            var isPassword = Cached<bool>(element, UIA_IsPasswordPropertyId);
+            var text = isPassword ? "" : $"{Text(element, UIA_NamePropertyId)}\n{Text(element, UIA_ValueValuePropertyId)}".Trim();
+            var area = Cached<double[]>(element, UIA_BoundingRectanglePropertyId);
+            if (area is not null && (isPassword || text.Length > 0))
+            {
+                var isTooLong = text.Length > LongestChecked;
+                yield return new TextPlace(isTooLong ? "" : text, isPassword || isTooLong, (int)area[0], (int)area[1], (int)Math.Ceiling(area[0] + area[2]), (int)Math.Ceiling(area[1] + area[3]));
+            }
+        }
+    }
+
     /// <summary>Clicks what the user or the model saw. When its name has changed since, nothing is clicked.</summary>
     public static void Click(nint window, int number, string expected, string how)
     {
@@ -111,7 +139,7 @@ internal static class Screen
     }
 
     /// <summary>Points come in pairs, in hundredths of a percent of the element's width and height.</summary>
-    public static void Drag(nint window, int number, string expected, IReadOnlyList<int> points)
+    public static bool Draw(nint window, int number, string expected, IReadOnlyList<int> points)
     {
         if (points.Count < 4 || points.Count % 2 != 0 || points.Any(point => point is < 0 or > 10000))
         {
@@ -120,7 +148,7 @@ internal static class Screen
         var target = Find(window, number, expected);
         OpenWindows.BringToFront(window);
         var area = Place(target.Element);
-        Mouse.Draw(window, [.. points.Chunk(2).Select(point => new Point(
+        return Pen.Draw(window, [.. points.Chunk(2).Select(point => new Point(
             area.Left + ((area.Right - area.Left) * point[0] / 10000),
             area.Top + ((area.Bottom - area.Top) * point[1] / 10000)))]);
     }
@@ -238,6 +266,7 @@ internal static class Screen
                 return null;
             }
             kind = "area";
+            value = $"{area[2]:0} × {area[3]:0} pixels";
         }
         if (name.Length == 0 && value.Length == 0 && kind is "text" or "image")
         {

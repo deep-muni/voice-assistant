@@ -144,6 +144,15 @@ internal static unsafe partial class OpenWindows
     public static Area Size(nint window) =>
         GetWindowRect(window, out var area) ? area : throw new DesktopException("That window is no longer open.");
 
+    /// <summary>Fails when another window covers the place.</summary>
+    public static void MustShow(nint window, Point place)
+    {
+        if (!Belongs(WindowFromPoint(place), window))
+        {
+            throw new DesktopException("Another window covers that place.");
+        }
+    }
+
     public static void MustExist(nint window)
     {
         if (!IsWindow(window))
@@ -220,6 +229,8 @@ internal static unsafe partial class OpenWindows
         public uint Flags;
     }
 
+    [LibraryImport("user32.dll")]
+    private static partial nint WindowFromPoint(Point place);
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool EnumWindows(delegate* unmanaged[Stdcall]<nint, nint, int> callback, nint state);

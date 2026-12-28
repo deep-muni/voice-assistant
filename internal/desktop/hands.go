@@ -20,6 +20,7 @@ const (
 	typedAtOnce  = 80
 	mostText     = 4000
 	mostStrokes  = 60
+	mostPresses  = 40
 	mostPoints   = 80
 	hundredths   = 100
 	longestTitle = 80
@@ -39,10 +40,11 @@ type Screen interface {
 	Windows(ctx context.Context) ([]Window, error)
 	BringToFront(ctx context.Context, window Window) error
 	Read(ctx context.Context, window Window) ([]Element, error)
+	Picture(ctx context.Context, window Window) (Picture, error)
 	Click(ctx context.Context, window Window, element Element, how string) error
 	Type(ctx context.Context, window Window, element Element, text string) error
 	Press(ctx context.Context, window Window, keys string) error
-	Drag(ctx context.Context, window Window, element Element, points []int) error
+	Draw(ctx context.Context, window Window, element Element, points []int) (appeared bool, err error)
 	Scroll(ctx context.Context, window Window, element Element, direction string) error
 }
 
@@ -67,13 +69,15 @@ func (h *Hands) Offers() []models.Tool {
 	return []models.Tool{
 		{Name: "read_window", Demanding: true, Description: "See what is in an open window: its texts, buttons and fields, each with a number for the other tools.",
 			Parameters: asked(map[string]any{"name": text("The app or window; leave it out for the one in front")})},
+		{Name: "see_window", Demanding: true, Description: "Look at a picture of the window that was read last. Use it when its texts don't tell enough: to check how something turned out, or for pictures, charts, layouts and apps with little text.",
+			Parameters: asked(map[string]any{})},
 		{Name: "click", Demanding: true, Description: "Click something in the window that was read last. It returns the window as it is afterwards.",
 			Parameters: asked(map[string]any{"number": number, "how": map[string]any{"type": "string", "enum": []string{"double", "right"}, "description": "Leave it out for a normal click"}}, "number")},
 		{Name: "type_text", Demanding: true, Description: "Type text in the window that was read last. It also works without a field: in a calculator, type a whole sum such as 12*3= instead of clicking its keys.",
 			Parameters: asked(map[string]any{"text": text("The text"), "number": map[string]any{"type": "integer", "description": "The field; leave it out to type where the cursor is"}}, "text")},
 		{Name: "press_keys", Demanding: true, Description: "Press a key or keys together in the window that was read last. It returns the window as it is afterwards.",
-			Parameters: asked(map[string]any{"keys": text(`Such as "enter", "ctrl+s" or "alt+left"`)}, "keys")},
-		{Name: "draw", Demanding: true, Description: "Draw lines with the mouse, on the area of a drawing app. Choose a pencil or brush there first if none is selected.",
+			Parameters: asked(map[string]any{"keys": text(`Such as "enter", "ctrl+s" or "alt+left"; the same key several times as "right right right"`)}, "keys")},
+		{Name: "draw", Demanding: true, Description: "Draw lines with the mouse, on the area of a drawing app. Choose a pencil or brush there first if none is selected. Give the whole picture at once, with every stroke, and keep inside the paper.",
 			Parameters: asked(map[string]any{"number": number, "strokes": map[string]any{
 				"type": "array", "description": "Each stroke is a list of points [x, y] in percent of the area, from its top left. Curves need many points.",
 				"items": map[string]any{"type": "array", "items": map[string]any{"type": "array", "items": map[string]any{"type": "number"}}},
@@ -108,11 +112,28 @@ func (h *Hands) Use(ctx context.Context, call models.Call, agreed string) (tools
 	}
 	if err != nil {
 		slog.Warn("could not work in a window", "tool", call.Tool, "app", h.window.App, "error", err)
-		return toModel("That did not work: " + err.Error()), nil
+		failed := toModel("That did not work: " + err.Error())
+		failed.Failed = true
+		return failed, nil
 	}
 	result := toModel(said)
-	result.Passing = call.Tool != "type_text" && call.Tool != "draw"
+	result.Passing = call.Tool != "type_text" && call.Tool != "draw" && call.Tool != "see_window"
+	if call.Tool == "draw" || call.Tool == "see_window" {
+		h.showPicture(ctx, &result)
+	}
 	return result, nil
+}
+
+// showPicture adds how the window looks now, because texts can't tell how a drawing turned out.
+func (h *Hands) showPicture(ctx context.Context, result *tools.Result) {
+	seen, err := h.see(ctx)
+	if err != nil {
+		slog.Warn("could not take a picture of a window", "app", h.window.App, "error", err)
+		result.Text += " No picture of it can be seen: " + err.Error()
+		return
+	}
+	result.Picture = seen
+	result.Text += " The picture shows the window as it is now. Compare it with what the user asked for. When it isn't right, correct it before you answer."
 }
 
 func toModel(text string) tools.Result {
@@ -148,11 +169,9 @@ func (h *Hands) act(ctx context.Context, tool string, asked handCall, agreed str
 		}
 		return h.typeText(ctx, element, asked.Text)
 	case "press_keys":
-		keys := strings.ToLower(strings.ReplaceAll(asked.Keys, " ", ""))
-		if err := h.beforeKeys(keys).unless(agreed); err != nil {
-			return "", err
-		}
-		return h.thenLook(ctx, h.screen.Press(ctx, h.window, keys))
+		return h.press(ctx, asked.Keys, agreed)
+	case "see_window":
+		return "Looked.", nil
 	case "draw":
 		if err := h.beforeDrawing(element).unless(agreed); err != nil {
 			return "", err
@@ -163,6 +182,40 @@ func (h *Hands) act(ctx context.Context, tool string, asked handCall, agreed str
 	default:
 		return "", fmt.Errorf("there is no tool called %q", tool)
 	}
+}
+
+// press takes one key or combination, or several harmless ones after each other, such as "right right right".
+func (h *Hands) press(ctx context.Context, asked, agreed string) (string, error) {
+	all := inTurn(asked)
+	if len(all) == 0 || len(all) > mostPresses {
+		return "", fmt.Errorf("press between 1 and %d keys", mostPresses)
+	}
+	for _, keys := range all {
+		if !knownKeys.MatchString(keys) {
+			return "", fmt.Errorf("there is no key called %q", keys)
+		}
+		// What enter or space presses depends on the key before it, so that has to be looked at first.
+		if len(all) > 1 && (!harmlessKeys.MatchString(keys) || pressing.MatchString(keys)) {
+			return "", fmt.Errorf("press %q by itself", keys)
+		}
+		if err := h.beforeKeys(keys).unless(agreed); err != nil {
+			return "", err
+		}
+	}
+	for _, keys := range all {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		if err := h.screen.Press(context.WithoutCancel(ctx), h.window, keys); err != nil {
+			return "", err
+		}
+	}
+	return h.thenLook(ctx, nil)
+}
+
+// inTurn splits "ctrl + a right right" into "ctrl+a", "right" and "right".
+func inTurn(keys string) []string {
+	return strings.FieldsFunc(aroundPlus.ReplaceAllString(strings.ToLower(keys), "+"), func(letter rune) bool { return letter == ' ' || letter == ',' })
 }
 
 func (h *Hands) read(ctx context.Context, name string) (string, error) {
@@ -312,6 +365,7 @@ func (h *Hands) draw(ctx context.Context, element Element, strokes [][][2]float6
 	if len(strokes) == 0 || len(strokes) > mostStrokes {
 		return "", fmt.Errorf("draw between 1 and %d strokes at once", mostStrokes)
 	}
+	seen := 0
 	for i, stroke := range strokes {
 		if len(stroke) < 2 || len(stroke) > mostPoints {
 			return "", fmt.Errorf("stroke %d needs between 2 and %d points", i+1, mostPoints)
@@ -328,9 +382,16 @@ func (h *Hands) draw(ctx context.Context, element Element, strokes [][][2]float6
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}
-		if err := h.screen.Drag(context.WithoutCancel(ctx), h.window, element, points); err != nil {
+		appeared, err := h.screen.Draw(context.WithoutCancel(ctx), h.window, element, points)
+		if err != nil {
 			return "", fmt.Errorf("after %d of %d strokes: %w", i, len(strokes), err)
 		}
+		if appeared {
+			seen++
+		}
+	}
+	if seen == 0 {
+		return "", errNothingNew
 	}
 	return fmt.Sprintf("Drew all %d strokes.", len(strokes)), nil
 }

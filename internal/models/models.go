@@ -40,6 +40,8 @@ type Message struct {
 	Calls []Call
 	// CallID says which call the computer is reporting on.
 	CallID string
+	// Picture is a PNG to look at with the text. A model that sees none gets the text alone.
+	Picture []byte
 }
 
 // Tool is something the model may ask Jarvis to do. Parameters is a JSON schema.

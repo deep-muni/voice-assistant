@@ -14,6 +14,7 @@ var (
 	errPrivate     = errors.New("that app holds private messages or passwords, so nobody may look into it")
 	errTerminal    = errors.New("typing and clicking in terminals is not allowed; use run_command")
 	errNothingRead = errors.New("read a window first")
+	errNothingNew  = errors.New("all of it was drawn, but nothing new can be seen. Read the window: if a pencil or brush is selected, it was there already, so don't draw it again; otherwise select one first")
 	errClosed      = errors.New("that window is closed")
 
 	// Whatever sends, deletes, pays or decides something needs a yes, whichever app it is in.
@@ -23,6 +24,8 @@ var (
 
 	// harmlessKeys move around, edit what can be undone, or only change the view. All others need a yes.
 	harmlessKeys   = regexp.MustCompile(`^(?:space|plus|minus|tab|shift\+tab|escape|backspace|home|end|pageup|pagedown|(?:ctrl\+|shift\+|ctrl\+shift\+)?(?:left|right|up|down|home|end)|alt\+(?:left|right)|ctrl\+(?:a|c|v|x|z|y|f|g|l|n|t|b|i|u|p|tab|shift\+tab|plus|minus|0)|f3|f11)$`)
+	knownKeys      = regexp.MustCompile(`^(?:(?:ctrl|shift|alt|win)\+)*(?:[a-z0-9]|f(?:[1-9]|1[0-2])|enter|tab|escape|space|backspace|delete|insert|home|end|pageup|pagedown|left|right|up|down|plus|minus|win)$`)
+	aroundPlus     = regexp.MustCompile(`\s*\+\s*`)
 	pressing       = regexp.MustCompile(`^(?:enter|space)$`)
 	leadsSomewhere = regexp.MustCompile(`[/\\?]`)
 	entering       = regexp.MustCompile(`(?:^|\+)enter$`)

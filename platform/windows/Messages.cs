@@ -31,8 +31,19 @@ internal sealed record Reply
     public IReadOnlyList<WindowInfo>? Windows { get; init; }
     public IReadOnlyList<ElementInfo>? Elements { get; init; }
     public int? Volume { get; init; }
+
+    /// <summary>Whether something new can be seen where a line was drawn.</summary>
+    public bool? Appeared { get; init; }
+    public PictureInfo? Picture { get; init; }
+
     public IReadOnlyList<string>? MicrophoneUsers { get; init; }
 }
+
+/// <summary>A picture of one window: red, green and blue for each pixel, zipped, and every text in it.</summary>
+internal sealed record PictureInfo(int Width, int Height, string Pixels, IReadOnlyList<TextPlace> Texts);
+
+/// <summary>Where a text can be seen. A secret one is hidden whatever it says.</summary>
+internal sealed record TextPlace(string Text, bool IsSecret, int Left, int Top, int Right, int Bottom);
 
 /// <summary>Something the user did in the window. "show" only reports which part of the page is in use.</summary>
 internal sealed record Press

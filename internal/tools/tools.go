@@ -24,6 +24,10 @@ type Result struct {
 	ForModel bool
 	// Passing means that it shows how things look right now. A newer one takes its place.
 	Passing bool
+	// Failed means that nothing came of it, so trying the same again can make sense.
+	Failed bool
+	// Picture is a PNG that belongs to the text, if there is one.
+	Picture []byte
 }
 
 // NeedsYes asks the user before something is changed.

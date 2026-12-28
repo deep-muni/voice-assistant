@@ -25,6 +25,8 @@ type Setting struct {
 	Temperature *float64 `toml:"temperature"`
 	// OnlySimpleTools keeps a small model away from tools it would get wrong.
 	OnlySimpleTools bool `toml:"only_simple_tools"`
+	// SeesPictures lets a model of type "openai" look at pictures of windows.
+	SeesPictures bool `toml:"sees_pictures"`
 }
 
 // To support another kind of connection, write a Model for it and add it here.

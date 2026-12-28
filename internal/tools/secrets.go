@@ -18,16 +18,23 @@ var secrets = []*regexp.Regexp{
 }
 
 // The name stays visible, so it is clear what was hidden.
-var namedSecrets = regexp.MustCompile(`(?i)([\w.-]*(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|account[_-]?key|shared[_-]?access[_-]?signature|connection[_-]?string|\bsig)[\w.-]*"?\s*[:=]\s*)("(?:[^"\\]|\\.)+"|'[^']+'|[^\s,;&"'}]+)`)
+var namedSecrets = regexp.MustCompile(`(?i)([\w.-]*(?:password|passwd|pwd|secret|token|api[ _-]?key|access[ _-]?key|account[ _-]?key|shared[_-]?access[_-]?signature|connection[_-]?string|\bsig)[\w.-]*"?\s*[:=]\s*)("(?:[^"\\]|\\.)+"|'[^']+'|[^\s,;&"'}]+)`)
 
 // Presentable hides passwords, keys and tokens, and shortens what is too long for a model to read quickly.
 func Presentable(text string) string {
-	for _, secret := range secrets {
-		text = secret.ReplaceAllString(text, hidden)
-	}
-	text = namedSecrets.ReplaceAllString(text, "${1}"+hidden)
+	text = withoutSecrets(text)
 	if len(text) > longestResult {
 		return text[:longestResult] + "\n[the rest was left out]"
 	}
 	return text
+}
+
+// HoldsSecret reports whether there is something in the text that Presentable hides.
+func HoldsSecret(text string) bool { return withoutSecrets(text) != text }
+
+func withoutSecrets(text string) string {
+	for _, secret := range secrets {
+		text = secret.ReplaceAllString(text, hidden)
+	}
+	return namedSecrets.ReplaceAllString(text, "${1}"+hidden)
 }

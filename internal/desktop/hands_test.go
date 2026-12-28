@@ -23,6 +23,9 @@ type desk struct {
 	strokes  int
 	onClick  func()
 	onDrag   func()
+	// isUnseen means that drawing changes nothing on the screen.
+	isUnseen bool
+	picture  Picture
 }
 
 func (d *desk) Windows(context.Context) ([]Window, error)             { return d.windows, nil }
@@ -44,12 +47,13 @@ func (d *desk) Press(_ context.Context, _ Window, keys string) error {
 	d.pressed = append(d.pressed, keys)
 	return nil
 }
-func (d *desk) Drag(context.Context, Window, Element, []int) error {
+func (d *desk) Picture(context.Context, Window) (Picture, error) { return d.picture, nil }
+func (d *desk) Draw(context.Context, Window, Element, []int) (bool, error) {
 	d.strokes++
 	if d.onDrag != nil {
 		d.onDrag()
 	}
-	return nil
+	return !d.isUnseen, nil
 }
 
 func (d *desk) touched() int { return len(d.clicked) + len(d.typed) + len(d.pressed) + d.strokes }
@@ -239,5 +243,34 @@ func TestEveryToolOfTheHandsIsForACapableModel(t *testing.T) {
 	offers := NewHands(in("Notepad", "Notepad"), nil, private).Offers()
 	if slices.ContainsFunc(offers, func(tool models.Tool) bool { return !tool.Demanding }) {
 		t.Error("a small model was offered to click and type")
+	}
+}
+
+func TestAPictureIsFinishedBeforeItIsJudged(t *testing.T) {
+	for _, isUnseen := range []bool{false, true} {
+		paint := in("mspaint", "Paint", Element{Number: 1, Kind: "area"})
+		paint.isUnseen = isUnseen
+		hands := NewHands(paint, nil, nil)
+		try(t, hands, "read_window", `{}`)
+		result, err := hands.Use(t.Context(), models.Call{Tool: "draw", Arguments: json.RawMessage(`{"number":1,"strokes":[[[1,1],[2,2]],[[3,3],[4,4]]]}`)}, "")
+		if err != nil || paint.strokes != 2 || result.Failed != isUnseen {
+			t.Errorf("unseen %t: %d strokes, %+v, %v", isUnseen, paint.strokes, result, err)
+		}
+	}
+}
+
+func TestKeysArePressedInTurn(t *testing.T) {
+	for keys, want := range map[string][]string{
+		"right right right": {"right", "right", "right"},
+		"Ctrl + A, Right":   {"ctrl+a", "right"},
+		"tab enter":         nil,
+		"rightright":        nil,
+	} {
+		paint := in("mspaint", "Paint")
+		hands := NewHands(paint, nil, nil)
+		try(t, hands, "read_window", `{}`)
+		if _, err := hands.Use(t.Context(), models.Call{Tool: "press_keys", Arguments: json.RawMessage(`{"keys":"` + keys + `"}`)}, ""); err != nil || !slices.Equal(paint.pressed, want) {
+			t.Errorf("%q pressed %q, want %q, %v", keys, paint.pressed, want, err)
+		}
 	}
 }

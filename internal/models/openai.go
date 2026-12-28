@@ -3,6 +3,7 @@ package models
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -41,6 +42,8 @@ type chatMessage struct {
 	Content   string     `json:"content"`
 	ToolCalls []chatCall `json:"tool_calls,omitempty"`
 	CallID    string     `json:"tool_call_id,omitempty"`
+	// Picture is a PNG, which only the user may send in this format.
+	Picture []byte `json:"-"`
 }
 
 type chatTool struct {
@@ -100,6 +103,9 @@ func (o *openAIStyle) request(question Question) chatRequest {
 	messages := []chatMessage{{Role: "system", Content: question.Instructions}}
 	for _, message := range slices.Concat(question.Examples, question.Conversation) {
 		messages = append(messages, chatMessage{Role: string(message.From), Content: message.Text, ToolCalls: written(message.Calls), CallID: message.CallID})
+		if message.Picture != nil && o.setting.SeesPictures {
+			messages = append(messages, chatMessage{Role: string(User), Picture: message.Picture})
+		}
 	}
 	// A small model without the demanding tools would only be confused by it.
 	if question.Situation != "" && !o.setting.OnlySimpleTools {
@@ -112,6 +118,16 @@ func (o *openAIStyle) request(question Question) chatRequest {
 		}
 	}
 	return chatRequest{Model: o.setting.Model, Messages: messages, Tools: tools, MaxTokens: o.setting.answerTokens(), Reasoning: o.setting.Reasoning, Temperature: o.setting.Temperature}
+}
+
+// MarshalJSON writes a message with a picture as a list of parts, which is the only form that can hold one.
+func (m chatMessage) MarshalJSON() ([]byte, error) {
+	type plain chatMessage
+	if m.Picture == nil {
+		return json.Marshal(plain(m))
+	}
+	address := "data:image/png;base64," + base64.StdEncoding.EncodeToString(m.Picture)
+	return json.Marshal(map[string]any{"role": m.Role, "content": []any{map[string]any{"type": "image_url", "image_url": map[string]string{"url": address}}}})
 }
 
 func described(tool Tool) chatFunction {
