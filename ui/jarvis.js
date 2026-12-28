@@ -1,0 +1,157 @@
+import { orb } from './orb.js'
+import { grouped, pending, summary } from './work.js'
+
+const shapes = {
+  done: '<path d="m6 12.5 4 4 8-8.5"/>',
+  next: '<circle cx="12" cy="12" r="3"/>',
+  doing: '<path class="turning" d="M12 5a7 7 0 1 1-6.6 4.6"/>',
+  stop: '<rect x="8" y="8" width="8" height="8" rx="1.5" fill="currentColor"/>',
+  remove: '<path d="m8 8 8 8m0-8-8 8"/>',
+}
+
+const labels = {
+  listening: 'Listening',
+  working: 'Working on it',
+  asking: 'Waiting for your yes',
+  done: 'Jarvis',
+  problem: "That didn't work",
+}
+const staysWideAfterLeaving = 700
+
+function shape(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('aria-hidden', 'true')
+  svg.innerHTML = shapes[name]
+  return svg
+}
+
+function make(tag, attributes = {}, ...children) {
+  const element = document.createElement(tag)
+  for (const [name, value] of Object.entries(attributes)) {
+    if (name === 'onclick') element.addEventListener('click', value)
+    else element.setAttribute(name, value)
+  }
+  element.append(...children.filter((child) => child !== null))
+  return element
+}
+
+const button = (testId, text, kind, onclick) => make('button', { type: 'button', class: kind, 'data-testid': testId, onclick }, text)
+
+function iconButton(testId, name, icon, onclick) {
+  const made = make('button', { type: 'button', class: 'icon', 'data-testid': testId, 'aria-label': name, title: name, onclick })
+  made.append(shape(icon))
+  return made
+}
+
+/**
+ * Puts Jarvis into `root` and returns { show(state), hear(level from 0 to 1) }. A state is
+ * { mode, text, step, paused, listOpen, work: [{ id, title, detail, status, steps, ask }] }.
+ * `does` is told what the user chose: ask, listen, stop, answer, cancel, toggleList. It is also told when Jarvis
+ * becomes only the orb and when it opens up again: compact(true or false).
+ */
+export function mount(root, does) {
+  const canvas = make('canvas', { width: 128, height: 128, 'aria-hidden': 'true' })
+  const panel = make('div', { class: 'panel' })
+  const talk = make('button', { type: 'button', class: 'orb', 'data-testid': 'orb', 'aria-label': 'Talk to Jarvis', onclick: does.listen }, canvas)
+  const label = make('span', { class: 'label' })
+  const text = make('span', { class: 'text' })
+  const caption = make('p', { class: 'caption', role: 'status' }, label, text)
+  const field = make('input', { id: 'request', 'data-testid': 'request', 'aria-label': 'Ask Jarvis', autocomplete: 'off', maxlength: '500' })
+  const form = make('form', { class: 'ask' }, field)
+  const stop = iconButton('stop', 'Stop', 'stop', does.stop)
+  const count = make('button', { type: 'button', class: 'count', 'data-testid': 'work-list-toggle', 'aria-controls': 'work-list', onclick: does.toggleList })
+  const bar = make('div', { class: 'bar' }, talk, make('div', { class: 'middle' }, form, caption), stop, count)
+  const light = orb(canvas)
+  let current
+  let near = false
+  let leaving
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault()
+    const request = field.value.trim()
+    if (request) does.ask(request)
+    field.value = ''
+  })
+  root.classList.add('jarvis')
+  root.append(panel, bar)
+
+  function fit() {
+    const compact = current.mode === 'idle' && !current.listOpen && !near && !root.contains(document.activeElement)
+    if (root.dataset.compact === String(compact)) return
+    root.dataset.compact = String(compact)
+    does.compact(compact)
+  }
+
+  root.addEventListener('pointerenter', () => { clearTimeout(leaving); near = true; fit() })
+  root.addEventListener('pointerleave', () => { leaving = setTimeout(() => { near = false; fit() }, staysWideAfterLeaving) })
+  root.addEventListener('focusin', () => fit())
+  root.addEventListener('focusout', () => setTimeout(fit))
+
+  function show(state) {
+    const focused = document.activeElement?.dataset?.testid
+    const idle = state.mode === 'idle'
+    const waiting = pending(state.work).length
+    current = state
+    root.dataset.mode = state.mode
+    light.look(idle && state.paused ? 'paused' : state.mode)
+    form.hidden = !idle
+    caption.hidden = idle
+    field.placeholder = state.paused ? 'Not listening during your call. Type here' : 'Say “Hey Jarvis” or type'
+    label.textContent = state.step ?? labels[state.mode] ?? ''
+    text.textContent = idle ? '' : state.text
+    stop.hidden = !['listening', 'working', 'asking'].includes(state.mode)
+    count.replaceChildren(String(waiting))
+    count.classList.toggle('none', waiting === 0)
+    count.setAttribute('aria-expanded', String(state.listOpen))
+    count.setAttribute('aria-label', `Work list: ${summary(state.work)}`)
+    panel.replaceChildren(...(state.listOpen ? [workList(state.work, does)] : asks(state.work, does)))
+    panel.hidden = panel.childElementCount === 0
+    if (focused) root.querySelector(`[data-testid="${CSS.escape(focused)}"]`)?.focus()
+    fit()
+  }
+  return { show, hear: light.hear }
+}
+
+const asks = (work, does) => work.filter((item) => item.status === 'needs-you').slice(0, 1).map((item) => approval(item, does))
+
+function approval(item, does) {
+  return make('section', { class: 'approval', 'aria-label': 'Jarvis needs your yes' },
+    make('h2', {}, item.ask.question),
+    make('blockquote', {}, item.ask.exactly),
+    make('p', { class: 'hint' }, 'Say “yes” or “no”. No answer in 45 seconds means no.'),
+    make('div', { class: 'choices' },
+      button(`no-${item.id}`, 'No', 'quiet', () => does.answer(item.id, false)),
+      button(`yes-${item.id}`, item.ask.yes, 'main', () => does.answer(item.id, true))))
+}
+
+function workList(work, does) {
+  const lists = grouped(work).map((group) => make('section', { class: group.status },
+    make('h3', {}, group.title),
+    make('ul', {}, ...group.items.map((item) => row(item, does)))))
+  const empty = make('p', { class: 'empty', 'data-testid': 'work-empty-state' }, 'Ask for something and it shows up here.')
+  return make('section', { id: 'work-list', class: 'work', 'aria-label': 'Work list' },
+    make('h2', {}, summary(work)), ...(lists.length > 0 ? lists : [empty]))
+}
+
+function row(item, does) {
+  if (item.status === 'needs-you') return make('li', { class: 'asks' }, approval(item, does))
+  return make('li', { 'data-testid': `work-${item.id}` },
+    shape(item.status),
+    make('div', { class: 'what' },
+      make('strong', {}, item.title),
+      make('span', {}, item.detail),
+      item.steps ? stepsOf(item) : null),
+    item.status === 'done' ? null : cancel(item, does))
+}
+
+function stepsOf(item) {
+  const done = item.steps.filter((step) => step.done).length
+  return make('ol', { class: 'steps', 'aria-label': `${done} of ${item.steps.length} steps done` },
+    ...item.steps.map((step) => make('li', step.done ? { class: 'finished' } : {}, step.text)))
+}
+
+function cancel(item, does) {
+  const [name, icon] = item.status === 'doing' ? ['Stop', 'stop'] : ['Remove', 'remove']
+  return iconButton(`cancel-${item.id}`, `${name}: ${item.title}`, icon, () => does.cancel(item.id))
+}

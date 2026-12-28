@@ -1,0 +1,4 @@
+:root { color-scheme: dark; }
+html, body { margin: 0; overflow: hidden; background: transparent; }
+/* The shadow needs this much room, because nothing can be drawn outside the window. */
+#jarvis { width: 100%; padding: 16px; box-sizing: border-box; --shadow: 0 4px 14px #00000073; }

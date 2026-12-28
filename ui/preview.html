@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Jarvis screen preview</title>
+<meta name="claude:search" content="A clickable preview of a desktop voice assistant's screen: an orb of moving light at the bottom of a drawn desktop, which opens into a dark glass bar, with live captions, a stop button, yes or no questions and a list of pending work. Buttons at the top switch between its states, and the choices in it work.">
+<link rel="stylesheet" href="jarvis.css">
+<style>
+:root { color-scheme: light dark; --page: light-dark(#fff, #141211); --ink: light-dark(#1b1513, #f6f1ee); --line: light-dark(#d8d0cb, #403935); }
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { display: flex; flex-direction: column; margin: 0; color: var(--ink); background: var(--page); font: 16px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 12px 16px; }
+header h1 { margin: 0; font-size: 20px; line-height: 1.2; }
+nav { display: flex; flex-wrap: wrap; gap: 4px; }
+nav button { min-height: 44px; padding: 0 14px; border: 1px solid transparent; border-radius: 22px; font: inherit; font-size: 15px; color: inherit; background: none; cursor: pointer; }
+nav button:hover { border-color: var(--line); }
+nav button[aria-pressed=true] { color: var(--page); background: var(--ink); }
+nav button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+main { container-type: size; position: relative; flex: 1; min-height: 560px; overflow: hidden; background: #2b5f5a; }
+main > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#jarvis { --room: calc(100cqh - 140px); position: absolute; bottom: 24px; left: 50%; width: min(520px, calc(100% - 32px)); transform: translateX(-50%); }
+.note { position: absolute; top: 12px; left: 16px; margin: 0; font-size: 13px; color: #fff; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Jarvis on your screen</h1>
+  <nav aria-label="Show a state"></nav>
+</header>
+<main>
+  <svg viewBox="0 0 1200 700" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <rect width="1200" height="700" fill="#2b5f5a"/><circle cx="930" cy="190" r="86" fill="#f2d7a6"/>
+    <path d="M0 430Q210 290 430 400T830 370T1200 330V700H0Z" fill="#3f7d70"/>
+    <path d="M0 540Q260 420 560 520T1200 450V700H0Z" fill="#225049"/>
+    <path d="M0 640Q340 560 640 620T1200 590V700H0Z" fill="#163a36"/>
+    <g transform="translate(170 90)"><rect width="520" height="330" rx="12" fill="#fbf9f7"/><path d="M0 12A12 12 0 0 1 12 0H508A12 12 0 0 1 520 12V36H0Z" fill="#e6dfda"/><rect y="36" width="130" height="294" fill="#f1ece8"/><g fill="#d3c9c3"><rect x="18" y="60" width="90" height="10" rx="5"/><rect x="18" y="86" width="70" height="10" rx="5"/><rect x="18" y="112" width="82" height="10" rx="5"/><rect x="160" y="96" width="320" height="10" rx="5"/><rect x="160" y="122" width="290" height="10" rx="5"/><rect x="160" y="148" width="310" height="10" rx="5"/></g><rect x="160" y="60" width="180" height="16" rx="8" fill="#8f827b"/></g>
+  </svg>
+  <p class="note">The requests shown are made up.</p>
+  <div id="jarvis"></div>
+</main>
+<script type="module">
+import { mount } from './jarvis.js'
+
+const day = () => [
+  { id: 'reply', status: 'needs-you', title: 'Reply in Teams', ask: { question: 'Send this in Teams?', exactly: 'Running ten minutes late. Please start without me.', yes: 'Send' } },
+  { id: 'tests', status: 'doing', title: 'Fix the failing login test', detail: 'Claude Code, 4 minutes so far', steps: [{ text: 'Found the cause', done: true }, { text: 'Changing the code', done: false }, { text: 'Run the tests', done: false }] },
+  { id: 'notes', status: 'next', title: 'Tidy up the meeting notes', detail: 'After the login test' },
+  { id: 'remind', status: 'next', title: 'Remind you to stretch', detail: 'At 3:30 PM' },
+  { id: 'editor', status: 'done', title: 'Open VS Code on the left', detail: 'A moment ago' },
+]
+const without = (id) => day().filter((item) => item.id !== id)
+const states = {
+  'Only the orb': { mode: 'idle', work: without('reply') },
+  Listening: { mode: 'listening', text: 'Open VS Code and put it on the left', work: without('reply') },
+  Working: { mode: 'working', step: 'Step 2 of 2', text: 'Putting VS Code on the left', work: without('reply') },
+  'Needs your yes': { mode: 'asking', text: 'Send this in Teams?', work: day() },
+  Done: { mode: 'done', text: 'VS Code is on the left.', work: without('reply') },
+  Problem: { mode: 'problem', text: "I couldn't find Photoshop on this computer.", work: without('reply') },
+  'In a call': { mode: 'idle', paused: true, work: without('reply') },
+  'Work list': { mode: 'idle', listOpen: true, work: day() },
+  'Empty list': { mode: 'idle', listOpen: true, work: [] },
+}
+
+let now
+const change = (next) => jarvis.show(now = { listOpen: false, ...now, step: undefined, ...next })
+const changed = (id, next) => now.work.map((item) => (item.id === id ? { ...item, ...next } : item))
+const jarvis = mount(document.getElementById('jarvis'), {
+  ask: (request) => change({ mode: 'working', text: request, listOpen: false }),
+  listen: () => change({ mode: 'listening', text: 'Say what you want done', listOpen: false }),
+  compact: () => {},
+  stop: () => change({ mode: 'done', text: 'Stopped.' }),
+  toggleList: () => change({ listOpen: !now.listOpen }),
+  cancel: (id) => change({ work: now.work.filter((item) => item.id !== id) }),
+  answer: (id, yes) => change({
+    mode: 'done',
+    text: yes ? 'Sent in Teams.' : "Okay, I didn't send it.",
+    work: yes ? changed(id, { status: 'done', detail: 'Just now' }) : now.work.filter((item) => item.id !== id),
+  }),
+})
+
+const nav = document.querySelector('nav')
+for (const name of Object.keys(states)) {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.textContent = name
+  button.dataset.testid = `state-${name.toLowerCase().replaceAll(' ', '-')}`
+  button.addEventListener('click', () => choose(name))
+  nav.append(button)
+}
+function choose(name) {
+  for (const button of nav.children) button.setAttribute('aria-pressed', String(button.textContent === name))
+  now = undefined
+  change(states[name])
+}
+choose('Working')
+// Made-up sound, so the orb moves as it would with a voice.
+setInterval(() => { if (['listening', 'done'].includes(now.mode)) jarvis.hear(Math.abs(Math.sin(performance.now() / 310)) * Math.random()) }, 100)
+</script>
+</body>
+</html>
