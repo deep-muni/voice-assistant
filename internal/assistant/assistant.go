@@ -57,8 +57,8 @@ func (a *Assistant) Answer(ctx context.Context, request string) Reply {
 
 // GetReady lets the model load and read its instructions, so the first request does not wait for that.
 func (a *Assistant) GetReady(ctx context.Context) {
-	greeting := append(a.examples(), models.Message{From: models.User, Text: "Hello"})
-	if _, err := a.model.Ask(ctx, models.Question{Instructions: a.instructions(), Conversation: greeting, Tools: tools()}); err != nil {
+	greeting := []models.Message{{From: models.User, Text: "Hello"}}
+	if _, err := a.model.Ask(ctx, models.Question{Instructions: a.instructions(), Examples: a.examples(), Conversation: greeting, Tools: tools()}); err != nil {
 		slog.Warn("the AI model is not ready", "error", err)
 	}
 }
@@ -109,10 +109,10 @@ func (a *Assistant) do(ctx context.Context, command commands.Command) (string, e
 // askModel lets the model take one step after another, telling it how each went, until it has no more to ask for.
 // Without a model, it answers with otherwise.
 func (a *Assistant) askModel(ctx context.Context, otherwise string) Reply {
-	conversation := slices.Concat(a.examples(), a.conversation)
+	conversation := slices.Clone(a.conversation)
 	var done steps
 	for len(done.calls) < mostSteps {
-		answer, err := a.model.Ask(ctx, models.Question{Instructions: a.instructions(), Conversation: conversation, Tools: tools()})
+		answer, err := a.model.Ask(ctx, models.Question{Instructions: a.instructions(), Examples: a.examples(), Conversation: conversation, Tools: tools()})
 		if err != nil {
 			slog.Error("no answer to a request", "steps", len(done.calls), "error", err)
 			return a.reply(append(done.said, otherwise), false)

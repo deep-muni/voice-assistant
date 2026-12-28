@@ -26,8 +26,9 @@ type Setting struct {
 }
 
 // To support another kind of connection, write a Model for it and add it here.
-var connections = map[string]func(Setting) Model{
-	"openai": func(setting Setting) Model { return newOpenAIStyle(setting) },
+var connections = map[string]func(Setting) (Model, error){
+	"openai":      newOpenAIStyle,
+	"claude-code": newClaudeCode,
 }
 
 // Choose returns the named models in the order given.
@@ -52,10 +53,14 @@ func connect(settings map[string]Setting, name string) (Model, error) {
 	if !known {
 		return nil, fmt.Errorf("[models.%s] has type %q, which Jarvis does not know", name, setting.Type)
 	}
-	if setting.Address == "" || setting.Model == "" {
-		return nil, fmt.Errorf("[models.%s] needs an address and a model", name)
+	if setting.Model == "" {
+		return nil, fmt.Errorf("[models.%s] needs a model", name)
 	}
-	return build(setting), nil
+	model, err := build(setting)
+	if err != nil {
+		return nil, fmt.Errorf("[models.%s] %w", name, err)
+	}
+	return model, nil
 }
 
 func (s Setting) wait() time.Duration {

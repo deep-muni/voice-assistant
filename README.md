@@ -65,7 +65,12 @@ build/jarvis/jarvis -test-models                           # try the AI models i
 
 What it can do: open apps and websites; search the web, YouTube and more, also for the weather and news; bring forward, arrange, minimise and maximise windows; switch desktops; change the volume; tell the time and date. Anything else needs an AI model.
 
-**The AI model** runs on this computer in Docker, without an account, and only this computer can reach it. It takes about 2 GB of memory. To set it up once:
+**The AI models** are tried in the order set under `[jobs]` in `jarvis.toml`; the next one answers when one can't.
+
+- `claude` asks [Claude Code](https://code.claude.com/docs/en/overview), when it is installed and signed in. Jarvis never sees the sign-in, and Claude Code gets no tools, so it can only answer. What you ask and the conversation so far go to Anthropic and count towards your plan.
+- `laptop` runs on this computer in Docker, without an account. Nothing leaves the computer, and it also works offline.
+
+To keep everything on this computer, set `conversation = ["laptop"]`. The laptop model takes about 2 GB of memory. To set it up once:
 
 ```sh
 docker compose up -d                                      # start it now, and whenever Docker starts
@@ -79,7 +84,7 @@ docker run -d --rm --name jarvis-download --network host -e OLLAMA_HOST=127.0.0.
 docker exec jarvis-download ollama pull qwen3:1.7b && docker stop jarvis-download
 ```
 
-Answers usually take 2 to 3 seconds, and the first one longer. It is a small model: it sometimes picks the wrong action or gets a fact wrong.
+It usually replies in 2 to 3 seconds, and the first time later. It is a small model: it sometimes picks the wrong action or gets a fact wrong.
 
 `docker compose down` stops it, and `docker compose down --volumes` also deletes the model. `jarvis.toml` sets which model is used, and can name others, also online ones.
 

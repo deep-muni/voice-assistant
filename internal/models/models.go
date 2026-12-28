@@ -16,6 +16,8 @@ type Model interface {
 
 type Question struct {
 	Instructions string
+	// Examples show a small model what to do. A model that needs none would take them for things that happened.
+	Examples     []Message
 	Conversation []Message
 	Tools        []Tool
 }

@@ -68,9 +68,12 @@ func TestACallWrittenAsTextIsStillACall(t *testing.T) {
 
 func TestTheModelIsToldHowItsRequestWent(t *testing.T) {
 	var sent chatRequest
-	model := newOpenAIStyle(serviceSaying(t, 200, hello, nil, &sent))
+	model, err := newOpenAIStyle(serviceSaying(t, 200, hello, nil, &sent))
+	if err != nil {
+		t.Fatal(err)
+	}
 	asked := Call{ID: "c1", Tool: "open_app", Arguments: json.RawMessage(`{"name":"Paint"}`)}
-	_, err := model.Ask(context.Background(), Question{Conversation: []Message{{From: Assistant, Calls: []Call{asked}}, {From: Computer, Text: "Opening Paint.", CallID: "c1"}}})
+	_, err = model.Ask(context.Background(), Question{Conversation: []Message{{From: Assistant, Calls: []Call{asked}}, {From: Computer, Text: "Opening Paint.", CallID: "c1"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,6 +110,21 @@ func TestAModelIsToldHowMuchToThinkOnlyWhenItIsSet(t *testing.T) {
 	}
 }
 
+func TestExamplesComeBeforeTheConversation(t *testing.T) {
+	var sent chatRequest
+	model, err := newOpenAIStyle(serviceSaying(t, 200, hello, nil, &sent))
+	if err != nil {
+		t.Fatal(err)
+	}
+	question := Question{Examples: []Message{{From: User, Text: "example"}}, Conversation: []Message{{From: User, Text: "real"}}}
+	if _, err := model.Ask(t.Context(), question); err != nil {
+		t.Fatal(err)
+	}
+	if len(sent.Messages) != 3 || sent.Messages[1].Content != "example" || sent.Messages[2].Content != "real" {
+		t.Errorf("sent %+v", sent.Messages)
+	}
+}
+
 func TestTheNextModelIsAskedWhenTheFirstFails(t *testing.T) {
 	settings := map[string]Setting{"online": serviceSaying(t, 429, "", nil, nil), "laptop": serviceSaying(t, 200, hello, nil, nil)}
 	models, err := Choose(settings, []string{"online", "laptop"})
@@ -137,8 +155,8 @@ func TestJarvisCanRunWithoutAnyModel(t *testing.T) {
 }
 
 func TestAMistakeInTheSettingsIsNamed(t *testing.T) {
-	settings := map[string]Setting{"odd": {Type: "telepathy"}, "half": {Type: "openai"}}
-	for name, want := range map[string]string{"missing": "[models.missing]", "odd": "telepathy", "half": "needs an address"} {
+	settings := map[string]Setting{"odd": {Type: "telepathy"}, "half": {Type: "openai", Model: "some"}, "empty": {Type: "claude-code"}}
+	for name, want := range map[string]string{"missing": "[models.missing]", "odd": "telepathy", "half": "needs an address", "empty": "needs a model"} {
 		if _, err := Choose(settings, []string{name}); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s gave %v, want a mention of %q", name, err, want)
 		}

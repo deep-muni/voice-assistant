@@ -4,9 +4,16 @@ calls_you = "sir"
 # Which AI models Jarvis may use. Plain commands such as "open notepad" need none.
 #
 # To add one, copy a [models.NAME] block and put NAME in [jobs].
-# type "openai" fits Ollama, llama.cpp and most online services.
+# type "openai" fits Ollama, llama.cpp and most online services. type "claude-code" uses the Claude Code program and its sign-in.
 # key_variable names the environment variable that holds the key; never write the key here.
 # To try them all: jarvis -test-models
+
+# What you ask goes to Anthropic, through your own Claude Code. Take "claude" out of [jobs] to keep everything on this computer.
+[models.claude]
+type = "claude-code"
+model = "haiku"
+reasoning = "low"
+timeout_seconds = 20
 
 [models.laptop]
 type = "openai"
@@ -20,7 +27,7 @@ timeout_seconds = 60
 
 # For each job, the models to try in order. An empty list means no AI.
 [jobs]
-conversation = ["laptop"]
+conversation = ["claude", "laptop"]
 
 # What you call an app, and its name in the Start menu.
 [nicknames]

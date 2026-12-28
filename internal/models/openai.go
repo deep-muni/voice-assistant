@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 )
 
@@ -19,8 +20,11 @@ type openAIStyle struct {
 	web     *http.Client
 }
 
-func newOpenAIStyle(setting Setting) *openAIStyle {
-	return &openAIStyle{setting: setting, web: &http.Client{Timeout: setting.wait()}}
+func newOpenAIStyle(setting Setting) (Model, error) {
+	if setting.Address == "" {
+		return nil, errors.New("needs an address")
+	}
+	return &openAIStyle{setting: setting, web: &http.Client{Timeout: setting.wait()}}, nil
 }
 
 type chatRequest struct {
@@ -94,7 +98,7 @@ func (o *openAIStyle) Ask(ctx context.Context, question Question) (Answer, error
 
 func (o *openAIStyle) request(question Question) chatRequest {
 	messages := []chatMessage{{Role: "system", Content: question.Instructions}}
-	for _, message := range question.Conversation {
+	for _, message := range slices.Concat(question.Examples, question.Conversation) {
 		messages = append(messages, chatMessage{Role: string(message.From), Content: message.Text, ToolCalls: written(message.Calls), CallID: message.CallID})
 	}
 	tools := make([]chatTool, len(question.Tools))
@@ -121,27 +125,12 @@ func readAnswer(body io.Reader) (Answer, error) {
 		return Answer{}, errors.New("the model's answer was empty")
 	}
 	message := response.Choices[0].Message
+	if len(message.ToolCalls) == 0 {
+		return answerIn(message.Content)
+	}
 	answer := Answer{Text: strings.TrimSpace(message.Content)}
 	for _, call := range message.ToolCalls {
 		answer.Calls = append(answer.Calls, Call{ID: call.ID, Tool: call.Function.Name, Arguments: json.RawMessage(call.Function.Arguments)})
 	}
-	if call, isCall := writtenOut(answer.Text); isCall && len(answer.Calls) == 0 {
-		return Answer{Calls: []Call{call}}, nil
-	}
-	if answer.Text == "" && len(answer.Calls) == 0 {
-		return Answer{}, errors.New("the model's answer was empty")
-	}
 	return answer, nil
-}
-
-// writtenOut reads a call that a small model wrote as its answer, instead of making it.
-func writtenOut(text string) (Call, bool) {
-	var call struct {
-		Name      string          `json:"name"`
-		Arguments json.RawMessage `json:"arguments"`
-	}
-	if json.Unmarshal([]byte(text), &call) != nil || call.Name == "" || len(call.Arguments) == 0 {
-		return Call{}, false
-	}
-	return Call{ID: "written", Tool: call.Name, Arguments: call.Arguments}, true
 }

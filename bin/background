@@ -47,6 +47,8 @@ status() {
 run() {
   exec 9> "$lock"
   flock -n 9 || exit 0
+  # Without a terminal, programs installed for this user only, such as Claude Code, are not found by themselves.
+  PATH=$HOME/.local/bin:$PATH
   failures=0
   while [ "$failures" -lt "$most_failures" ]; do
     started=$(date +%s)
