@@ -102,6 +102,11 @@ func (n *interruption) hears(chunk []float32) bool {
 	return len(between) >= leastListening && isTalking(between)
 }
 
+// share is how much of its speech Jarvis has said.
+func (n *interruption) share() float64 {
+	return float64(len(n.heard)) / float64(max(1, len(n.own)))
+}
+
 // hasNoEcho is true with headphones, or when the system removes Jarvis's voice from the microphone.
 func (n *interruption) hasNoEcho() bool {
 	earlier := len(n.heard) - recentFrames

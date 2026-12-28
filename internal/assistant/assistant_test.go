@@ -303,10 +303,17 @@ func TestSeveralPlainCommandsNeedNoModel(t *testing.T) {
 }
 
 func TestWhatWasDoneBeforeAFailureIsStillReported(t *testing.T) {
-	model := &scripted{}
-	answer(t, &screen{}, model, "mute and open nothing", "I got part of the way. Sorry, I couldn't find that on this computer.")
-	if len(model.asked) > 0 {
-		t.Error("the model was asked to start over")
+	answer(t, &screen{}, &scripted{err: models.ErrNoModel}, "mute and open nothing", "I got part of the way. Sorry, I couldn't find that on this computer.")
+}
+
+func TestTheModelGoesOnWithTheRestOfARequest(t *testing.T) {
+	pc, model := &screen{apps: []string{"paint"}}, says("There is your cat.")
+	answer(t, pc, model, "open paint and start painting something", "There is your cat.")
+	if len(pc.done) != 1 {
+		t.Errorf("did %+v, want only the opening", pc.done)
+	}
+	if len(model.asked) != 1 || !strings.Contains(model.asked[0].Situation, "Already done for this request") {
+		t.Errorf("the model was asked %+v", model.asked)
 	}
 }
 

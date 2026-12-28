@@ -67,6 +67,8 @@ type Conversation struct {
 
 	last     Attention
 	speaking bool
+	// cutOff is what Jarvis was saying when someone last talked over it.
+	cutOff ownWords
 
 	mu         sync.Mutex
 	awakeUntil time.Time
@@ -184,6 +186,14 @@ func (c *Conversation) isAwake() bool {
 // respond answers what is meant for Jarvis. What others say is not kept.
 func (c *Conversation) respond(ctx context.Context, sentence string, sound <-chan []float32) {
 	request, isAddressed := addressed(sentence, c.Name)
+	if sentence != "" {
+		own := c.cutOff
+		c.cutOff = ownWords{}
+		if !isAddressed && own.isEchoedBy(sentence) {
+			slog.Info("ignored its own voice")
+			return
+		}
+	}
 	if c.isAsking() {
 		isDecision := consent.IsYes(request) || consent.IsNo(request) || isDismissal(request)
 		if !isAddressed && !isDecision {
@@ -289,6 +299,7 @@ func (c *Conversation) say(ctx context.Context, text string, sound <-chan []floa
 			recent = recent[max(0, len(recent)-spokenOverChunks):]
 			if talking.hears(chunk) {
 				slog.Info("interrupted")
+				c.cutOff = cutOffAt(text, talking.share())
 				stop()
 				<-said
 				return recent

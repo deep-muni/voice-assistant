@@ -278,6 +278,19 @@ func TestARequestThatOnlyStartsLikeADismissalIsAnswered(t *testing.T) {
 	expectAsked(t, r, "stop the music.", "Cancel my alarm.")
 }
 
+func TestItsOwnVoiceIsNoRequestAfterItWasCutOff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := &room{sentences: []string{"Jarvis, what is open?", "Another for the guard in plant.", "Another for the guard in plant."}}
+		conversation := r.conversation()
+		conversation.hear(t.Context(), []float32{0}, nil)
+		conversation.cutOff = cutOffAt(longAnswer, 0.68)
+		conversation.hear(t.Context(), []float32{1}, nil)
+		expectAsked(t, r, "what is open?")
+		conversation.hear(t.Context(), []float32{2}, nil)
+		expectAsked(t, r, "what is open?", "Another for the guard in plant.")
+	})
+}
+
 func TestTalkingOverJarvisStopsItAndIsHeard(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := &room{sentences: []string{"Jarvis, tell me a story."}, speaks: LongerPauses(speechLike(1, 8), testRate)}

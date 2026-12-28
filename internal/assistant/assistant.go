@@ -24,6 +24,7 @@ const (
 	cannotDoIt    = "Sorry, I can't do that yet."
 	cannotFindIt  = "Sorry, I couldn't find that on this computer."
 	somethingWent = "Sorry, that didn't work. "
+	partOfTheWay  = "I got part of the way. "
 )
 
 // Doer carries out commands on the screen.
@@ -123,8 +124,8 @@ func (a *Assistant) follow(ctx context.Context, all []commands.Command, said []s
 		command.Agreed = agreed
 		agreed = ""
 		result, err := a.do(ctx, command)
-		if errors.Is(err, desktop.ErrUnknownName) && len(said) == 0 {
-			return a.askModel(ctx, cannotFindIt)
+		if errors.Is(err, desktop.ErrUnknownName) {
+			return a.askModel(ctx, cannotFindIt, said...)
 		}
 		if needs, isQuestion := errors.AsType[tools.NeedsYes](err); isQuestion {
 			return a.ask(needs, func(ctx context.Context, agreed string) Reply { return a.follow(ctx, all[i:], said, agreed) })
@@ -150,7 +151,7 @@ func (a *Assistant) reply(text string, worked bool) Reply {
 // failure also tells when something was done before it went wrong.
 func (a *Assistant) failure(why string, isPartlyDone bool) Reply {
 	if isPartlyDone {
-		why = "I got part of the way. " + why
+		why = partOfTheWay + why
 	}
 	return a.reply(why, false)
 }
@@ -179,8 +180,14 @@ func (a *Assistant) question(conversation []models.Message) models.Question {
 	return models.Question{Instructions: a.instructions(), Examples: a.examples(), Conversation: conversation, Tools: a.offers()}
 }
 
-func (a *Assistant) askModel(ctx context.Context, otherwise string) Reply {
-	return a.takeSteps(ctx, &steps{conversation: slices.Clone(a.conversation), otherwise: otherwise, situation: a.glance(ctx)}, "")
+// askModel takes what was already done for the request, so that only the rest is left.
+func (a *Assistant) askModel(ctx context.Context, otherwise string, done ...string) Reply {
+	situation := a.glance(ctx)
+	if len(done) > 0 {
+		situation += "\nAlready done for this request, so go on with the rest of it: " + strings.Join(done, " ")
+		otherwise = partOfTheWay + otherwise
+	}
+	return a.takeSteps(ctx, &steps{conversation: slices.Clone(a.conversation), otherwise: otherwise, situation: situation}, "")
 }
 
 // takeSteps lets the model take one step after another, telling it how each went, until it has no more to ask for.

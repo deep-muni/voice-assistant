@@ -128,6 +128,7 @@ var errWindowLost = errors.New("the window disappeared")
 func (s *session) follow(ctx context.Context, presses <-chan screen.Press) error {
 	for press := range presses {
 		if press.Did == "close" {
+			slog.Info("closed in its window")
 			return nil
 		}
 		s.obey(ctx, press)
