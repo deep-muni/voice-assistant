@@ -20,7 +20,8 @@ const staysWideAfterLeaving = 700
 const dragStarts = 5
 const keyStep = 24
 const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
-const roomAroundPanel = 70
+const roomAroundPanel = 60
+const panelLeaves = 160
 
 function shape(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
@@ -58,7 +59,7 @@ function iconButton(testId, name, icon, onclick) {
  */
 export function mount(root, does) {
   const canvas = make('canvas', { width: 128, height: 128, 'aria-hidden': 'true' })
-  const panel = make('div', { class: 'panel' })
+  const panel = make('div', { class: 'panel', hidden: '' })
   const talk = make('button', { type: 'button', class: 'orb', 'data-testid': 'orb', 'aria-label': 'Talk to Jarvis', title: 'Press to talk. Drag, or use the arrow keys, to move.' }, canvas)
   const label = make('span', { class: 'label' })
   const text = make('span', { class: 'text' })
@@ -70,10 +71,12 @@ export function mount(root, does) {
   const close = iconButton('close', 'Close Jarvis', 'remove', does.close)
   close.classList.add('close')
   const bar = make('div', { class: 'bar' }, talk, make('div', { class: 'middle' }, form, caption), stop, count, close)
+  const badge = make('span', { class: 'badge', 'aria-hidden': 'true' })
   const light = orb(canvas)
   let current
   let near = false
   let leaving
+  let closingPanel
   let held
   let moving = false
 
@@ -84,7 +87,7 @@ export function mount(root, does) {
     field.value = ''
   })
   root.classList.add('jarvis')
-  root.append(panel, bar)
+  root.append(panel, make('div', { class: 'dock' }, bar, badge))
 
   function fit() {
     const inUse = near || (document.hasFocus() && root.contains(document.activeElement))
@@ -99,6 +102,28 @@ export function mount(root, does) {
   root.addEventListener('pointerleave', () => { leaving = setTimeout(() => { near = false; fit() }, staysWideAfterLeaving) })
   root.addEventListener('focusin', () => fit())
   root.addEventListener('focusout', () => setTimeout(fit))
+
+  // An emptied panel keeps its content while it fades, but nothing in it can be pressed any more.
+  function fill(content) {
+    const isLeaving = content.length === 0 && !panel.hidden
+    panel.classList.toggle('leaving', isLeaving)
+    panel.inert = isLeaving
+    if (isLeaving) {
+      closingPanel ??= setTimeout(empty, panelLeaves)
+      return
+    }
+    clearTimeout(closingPanel)
+    closingPanel = undefined
+    panel.replaceChildren(...content)
+    panel.hidden = content.length === 0
+  }
+
+  function empty() {
+    closingPanel = undefined
+    panel.hidden = true
+    panel.replaceChildren()
+    fit()
+  }
 
   function moves(isMoving) {
     moving = isMoving
@@ -155,11 +180,11 @@ export function mount(root, does) {
     text.textContent = idle ? '' : state.text
     stop.hidden = !['listening', 'working', 'speaking', 'asking'].includes(state.mode)
     count.hidden = state.work.length === 0
-    count.replaceChildren(String(state.work.length))
+    badge.hidden = count.hidden
+    for (const number of [count, badge]) number.textContent = String(state.work.length)
     count.setAttribute('aria-expanded', String(state.listOpen))
     count.setAttribute('aria-label', `Work list: ${summary(state.work)}`)
-    panel.replaceChildren(...(state.listOpen ? [workList(state.work, does)] : asks(state.work, does)))
-    panel.hidden = panel.childElementCount === 0
+    fill(state.listOpen ? [workList(state.work, does)] : asks(state.work, does))
     if (focused) root.querySelector(`[data-testid="${CSS.escape(focused)}"]`)?.focus()
     fit()
   }

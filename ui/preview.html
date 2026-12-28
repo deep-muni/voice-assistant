@@ -90,12 +90,12 @@ const jarvis = mount(document.getElementById('jarvis'), {
 
 // Here the drawn desktop does what the real window does: the orb stays where it is put and the rest opens away from the edges.
 const desktop = document.querySelector('main')
-const toOrb = 36
+const toOrb = 26
 const orbAt = { x: 0, y: 0 }
 function put(x, y) {
   const [wide, high] = [desktop.clientWidth, desktop.clientHeight]
-  orbAt.x = Math.min(Math.max(x, 52), wide - 52)
-  orbAt.y = Math.min(Math.max(y, 52), high - 52)
+  orbAt.x = Math.min(Math.max(x, 42), wide - 42)
+  orbAt.y = Math.min(Math.max(y, 42), high - 42)
   const [right, up] = [orbAt.x <= wide / 2, orbAt.y >= high / 2]
   const fits = Math.min(520, wide - 32)
   const left = right ? Math.min(orbAt.x - toOrb, wide - 16 - fits) : Math.max(orbAt.x + toOrb - fits, 16)

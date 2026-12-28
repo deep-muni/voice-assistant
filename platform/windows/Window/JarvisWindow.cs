@@ -103,8 +103,8 @@ internal sealed class JarvisWindow
         }
         switch (press.Did)
         {
-            case "size":
-                frame.Resize(press.Width, press.Height);
+            case "show":
+                frame.Reveal(new Area(press.Left, press.Top, press.Left + press.Width, press.Top + press.Height));
                 break;
             case "grab":
                 frame.Grab();

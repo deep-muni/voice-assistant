@@ -22,7 +22,7 @@ internal sealed unsafe partial class Frame
 
     private static Frame? current;
     private CoreWebView2Controller? controller;
-    private int width = 104, height = 104;
+    private Area shown;
     private Spot spot;
     private Point grabbedAt;
 
@@ -62,17 +62,23 @@ internal sealed unsafe partial class Frame
     public void Holds(CoreWebView2Controller content)
     {
         controller = content;
+        // The orb decides which screen counts. Most of the window can be on another one.
+        controller.ShouldDetectMonitorScaleChanges = false;
         Place();
         ShowWindow(Handle, ShowWithoutActivating);
         controller.IsVisible = true;
     }
 
-    /// <summary>Takes the size of the page, in the page's own pixels.</summary>
-    public void Resize(int newWidth, int newHeight)
+    /// <summary>
+    /// Shows only this part of the page, which is in the page's own pixels. The rest of the window is not there for the eye
+    /// or for the mouse.
+    /// </summary>
+    public void Reveal(Area part)
     {
-        width = Math.Max(1, newWidth);
-        height = Math.Max(1, newHeight);
-        Place();
+        shown = part;
+        var real = spot.InWindow(part);
+        // The window owns the region from now on.
+        _ = SetWindowRgn(Handle, CreateRectRgn(real.Left, real.Top, real.Right, real.Bottom), true);
     }
 
     /// <summary>From now on, Drag keeps the orb under the same part of the mouse pointer.</summary>
@@ -111,15 +117,22 @@ internal sealed unsafe partial class Frame
     {
         var monitor = new Monitor { Size = sizeof(Monitor) };
         // The main screen is the one that holds the point 0, 0.
-        if (controller is null || !GetMonitorInfoW(MonitorFromPoint(Chosen ?? default, NearestMonitor), ref monitor))
+        var screen = MonitorFromPoint(Chosen ?? default, NearestMonitor);
+        if (controller is null || !GetMonitorInfoW(screen, ref monitor) || GetDpiForMonitor(screen, 0, out var dpi, out _) != 0)
         {
             return;
         }
-        spot = Spot.On(monitor.WorkArea, (double)GetDpiForWindow(Handle) / NormalDpi, Chosen);
-        var window = spot.Window(width, height);
+        var before = spot.Scale;
+        spot = Spot.On(monitor.WorkArea, (double)dpi / NormalDpi, Chosen);
+        var window = spot.Window();
         var size = (Width: window.Right - window.Left, Height: window.Bottom - window.Top);
         SetWindowPos(Handle, -1, window.Left, window.Top, size.Width, size.Height, DoNotActivate);
-        controller.Bounds = new System.Drawing.Rectangle(0, 0, size.Width, size.Height);
+        if (spot.Scale != before)
+        {
+            controller.RasterizationScale = spot.Scale;
+            controller.Bounds = new System.Drawing.Rectangle(0, 0, size.Width, size.Height);
+            Reveal(shown);
+        }
         controller.NotifyParentWindowPositionChanged();
         Placed?.Invoke(spot);
     }
@@ -231,7 +244,9 @@ internal sealed unsafe partial class Frame
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetMonitorInfoW(nint monitor, ref Monitor found);
     [LibraryImport("user32.dll")]
-    private static partial uint GetDpiForWindow(nint window);
+    private static partial int SetWindowRgn(nint window, nint region, [MarshalAs(UnmanagedType.Bool)] bool redraw);
+    [LibraryImport("shcore.dll")]
+    private static partial int GetDpiForMonitor(nint monitor, int kind, out uint across, out uint down);
     [LibraryImport("gdi32.dll")]
     private static partial nint CreateRectRgn(int left, int top, int right, int bottom);
     [LibraryImport("gdi32.dll")]

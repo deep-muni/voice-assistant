@@ -1,14 +1,15 @@
 // The orb: a small sphere of moving light. Its colours, pace and size show what Jarvis is doing, and it swells with sound.
 
+const standby = ['#23272f', '#6d7786', '#d3dae3']
 const looks = {
-  idle: { pace: 0.25, colours: ['#0a2a4a', '#2aa7c9', '#c9fbff'] },
-  listening: { pace: 0.4, colours: ['#0a35d6', '#22c3ff', '#e6fdff'] },
-  working: { pace: 0.6, colours: ['#4a12c4', '#b567ff', '#fbe9ff'] },
-  speaking: { pace: 0.5, colours: ['#04704f', '#22d68f', '#ecfff6'] },
-  asking: { pace: 0.5, colours: ['#7a3a00', '#ffab40', '#fff3d6'] },
-  done: { pace: 0.6, colours: ['#0b3bd6', '#2ee6c5', '#f0fffb'] },
-  problem: { pace: 0.4, colours: ['#5a0a24', '#ff5470', '#ffe1e1'] },
-  paused: { pace: 0.08, colours: ['#1b1f27', '#4a5261', '#9aa4b5'] },
+  idle: { pace: 0.2, colours: standby },
+  paused: { pace: 0.06, colours: ['#15181d', '#3d444f', '#7f8896'] },
+  done: { pace: 0.3, colours: standby },
+  listening: { pace: 0.4, colours: ['#04603a', '#1fd873', '#eafff2'] },
+  working: { pace: 0.6, colours: ['#8a5a00', '#ffd21f', '#fffbe0'] },
+  speaking: { pace: 0.5, colours: ['#0a2fd0', '#2f9bff', '#e6f4ff'] },
+  asking: { pace: 0.5, colours: ['#4a12c4', '#b567ff', '#fbe9ff'] },
+  problem: { pace: 0.4, colours: ['#6a0714', '#ff3b4e', '#ffe1e1'] },
 }
 const calmFramesSkipped = 3
 const reaction = 0.18
@@ -88,7 +89,7 @@ export function orb(canvas) {
 
   function move(now) {
     requestAnimationFrame(move)
-    const isQuiet = goal === looks.idle || goal === looks.paused
+    const isQuiet = [looks.idle, looks.paused, looks.done].includes(goal)
     if (still.matches || (isQuiet && frame++ % (calmFramesSkipped + 1) !== 0)) return
     const passed = Math.min(0.1, (now - last) / 1000)
     last = now

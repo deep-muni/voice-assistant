@@ -118,3 +118,22 @@ func TestAnEmptyWorkListIsStillAList(t *testing.T) {
 		}
 	}).Attention(voice.Asleep)
 }
+
+func TestAFailureIsShownForAsLongAsItIsTold(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var latest atomic.Pointer[State]
+		board := NewBoard(func(state State) { latest.Store(&state) })
+		board.Result("", false)
+		board.Says("Sorry, that didn't work.")
+		time.Sleep(2 * resultStays)
+		synctest.Wait()
+		if shown := latest.Load(); shown.Mode != Failed || shown.Text != "" {
+			t.Errorf("while it is told: shows %s %q", shown.Mode, shown.Text)
+		}
+		board.Says("")
+		board.Says("Standing by.")
+		if shown := latest.Load(); shown.Mode != Speaking {
+			t.Errorf("afterwards: shows %s", shown.Mode)
+		}
+	})
+}

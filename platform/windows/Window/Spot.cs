@@ -10,9 +10,9 @@ internal readonly record struct Area(int Left, int Top, int Right, int Bottom);
 /// </summary>
 internal readonly record struct Spot(Point Orb, bool OpensRight, bool OpensUp, double Scale, Area Screen)
 {
-    /// <summary>From the middle of the orb to the edges of the window next to it, in the page's pixels.</summary>
-    private const int ToEdge = 52;
-    private const int FromScreenEdge = 44, FromTaskbar = 60;
+    /// <summary>The page, in its own pixels. It has room for everything on every side of the orb, which is in its middle.</summary>
+    private const int PageWidth = 1000, PageHeight = 1360;
+    private const int FromScreenEdge = 34, FromTaskbar = 46;
 
     /// <summary>The room above or below the middle of the orb, in the page's pixels.</summary>
     public int Room => (int)((OpensUp ? Orb.Y - Screen.Top : Screen.Bottom - Orb.Y) / Scale);
@@ -27,12 +27,14 @@ internal readonly record struct Spot(Point Orb, bool OpensRight, bool OpensUp, d
         return new Spot(orb, orb.X <= middle.X, orb.Y >= middle.Y, scale, screen);
     }
 
-    /// <summary>The window for a page of this size.</summary>
-    public Area Window(int width, int height)
+    /// <summary>The window keeps its size, because the page would jump each time it changed.</summary>
+    public Area Window()
     {
-        var (wide, tall, edge) = ((int)Math.Ceiling(width * Scale), (int)Math.Ceiling(height * Scale), (int)(ToEdge * Scale));
-        var left = OpensRight ? Orb.X - edge : Orb.X + edge - wide;
-        var top = OpensUp ? Orb.Y + edge - tall : Orb.Y - edge;
-        return new Area(left, top, left + wide, top + tall);
+        var (toSide, toTop) = ((int)(PageWidth / 2 * Scale), (int)(PageHeight / 2 * Scale));
+        return new Area(Orb.X - toSide, Orb.Y - toTop, Orb.X + toSide, Orb.Y + toTop);
     }
+
+    /// <summary>A part of the page in real pixels, from the corner of the window.</summary>
+    public Area InWindow(Area part) => new(
+        (int)Math.Floor(part.Left * Scale), (int)Math.Floor(part.Top * Scale), (int)Math.Ceiling(part.Right * Scale), (int)Math.Ceiling(part.Bottom * Scale));
 }

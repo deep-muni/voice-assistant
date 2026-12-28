@@ -46,7 +46,9 @@ type Board struct {
 	question  []work.Item
 	result    result
 	saying    string
-	listOpen  bool
+	// tellsFailure means that what is being said is why something did not work.
+	tellsFailure bool
+	listOpen     bool
 }
 
 type result struct {
@@ -99,6 +101,7 @@ func (b *Board) ToggleList() { b.change(func() { b.listOpen = !b.listOpen && len
 func (b *Board) Says(text string) {
 	b.change(func() {
 		b.saying = text
+		b.tellsFailure = text != "" && b.result.mode == Failed && time.Now().Before(b.result.until)
 		if text == "" {
 			b.result = result{}
 		}
@@ -124,7 +127,7 @@ func (b *Board) change(apply func()) {
 
 func (b *Board) state() State {
 	mode, text := b.headline()
-	if !b.ShowsWords && (mode == Speaking || mode == Working || mode == Listening) {
+	if !b.ShowsWords && (b.saying != "" || mode == Working || mode == Listening) {
 		text = ""
 	}
 	return State{Mode: mode, Text: text, Paused: b.attention == voice.Paused, ListOpen: b.listOpen, Work: b.all()}
@@ -132,6 +135,9 @@ func (b *Board) state() State {
 
 // headline is the most important thing going on.
 func (b *Board) headline() (Mode, string) {
+	if b.tellsFailure {
+		return Failed, b.saying
+	}
 	if b.saying != "" {
 		return Speaking, b.saying
 	}
