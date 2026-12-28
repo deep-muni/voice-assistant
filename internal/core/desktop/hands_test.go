@@ -63,7 +63,8 @@ func (d *desk) touched() int { return len(d.clicked) + len(d.typed) + len(d.pres
 var private = []string{"ms-teams", "gmail"}
 
 func in(app, title string, elements ...Element) *desk {
-	return &desk{windows: []Window{{ID: 1, App: app, Title: title, Front: true}}, elements: elements}
+	kinds := map[string]WindowKind{"chrome": Browser, "mspaint": Drawing, "WindowsTerminal": Terminal}
+	return &desk{windows: []Window{{ID: 1, App: app, Kind: kinds[app], Title: title, Front: true}}, elements: elements}
 }
 
 // use reads the window in front and then makes one call.

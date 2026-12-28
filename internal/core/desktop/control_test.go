@@ -172,7 +172,7 @@ func TestAnAppThatOnlyRunsOnceShowsTheWindowItHas(t *testing.T) {
 
 func TestANewWindowWithAnotherNameStillComesForward(t *testing.T) {
 	pc := office()
-	pc.startsWith = Window{ID: 20, Title: "deep@laptop: ~", App: "WindowsTerminal"}
+	pc.startsWith = Window{ID: 20, Title: "deep@laptop: ~", App: "WindowsTerminal", Kind: Terminal}
 	do(t, pc, commands.Command{Kind: commands.OpenApp, Target: "notepad"})
 	expectFront(t, pc, 20)
 }
@@ -277,7 +277,7 @@ func TestAnAppIsClosed(t *testing.T) {
 }
 
 func TestATerminalIsClosedOnlyAfterAYesToThatTerminal(t *testing.T) {
-	pc := &computer{windows: []Window{{ID: 20, Title: "server", App: "WindowsTerminal", Front: true}}}
+	pc := &computer{windows: []Window{{ID: 20, Title: "server", App: "WindowsTerminal", Kind: Terminal, Front: true}}}
 	control := NewControl(pc, nil, nil)
 	closing := commands.Command{Kind: commands.Close, Target: "server"}
 	_, err := control.Do(t.Context(), closing)
@@ -325,7 +325,7 @@ func TestTheVolumeCannotGoBeyondItsEnds(t *testing.T) {
 }
 
 func TestAProgramIsFoundByTheNameOfItsFile(t *testing.T) {
-	pc := &computer{apps: []App{{ID: "1", Name: "Terminal"}}, windows: []Window{{ID: 7, Title: "Ubuntu", App: "WindowsTerminal"}}}
+	pc := &computer{apps: []App{{ID: "1", Name: "Terminal"}}, windows: []Window{{ID: 7, Title: "Ubuntu", App: "WindowsTerminal", Kind: Terminal}}}
 	control := NewControl(pc, map[string]string{"windows terminal": "Terminal"}, nil)
 	for _, command := range []commands.Command{{Kind: commands.OpenApp, Target: "WindowsTerminal"}, {Kind: commands.SwitchTo, Target: "terminal"}} {
 		if _, err := control.Do(t.Context(), command); err != nil {

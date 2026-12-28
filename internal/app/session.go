@@ -8,7 +8,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/deep-muni/voice-assistant/internal/adapters/window"
 	"github.com/deep-muni/voice-assistant/internal/core/assistant"
 	"github.com/deep-muni/voice-assistant/internal/core/consent"
 	"github.com/deep-muni/voice-assistant/internal/core/screen"
@@ -156,7 +155,7 @@ func (s *session) log(request string, reply assistant.Reply, took time.Duration)
 var errWindowLost = errors.New("the window disappeared")
 
 // follow does what the user presses until they close Jarvis. A window that disappears by itself is an error.
-func (s *session) follow(ctx context.Context, presses <-chan window.Press) error {
+func (s *session) follow(ctx context.Context, presses <-chan screen.Press) error {
 	for press := range presses {
 		if press.Did == "close" {
 			slog.Info("closed in its window")
@@ -167,7 +166,7 @@ func (s *session) follow(ctx context.Context, presses <-chan window.Press) error
 	return errWindowLost
 }
 
-func (s *session) obey(ctx context.Context, press window.Press) {
+func (s *session) obey(ctx context.Context, press screen.Press) {
 	switch press.Did {
 	case "ask":
 		// Nobody says the answer to what was typed, so it is always written.

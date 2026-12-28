@@ -12,7 +12,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/deep-muni/voice-assistant/internal/adapters/window"
 	"github.com/deep-muni/voice-assistant/internal/core/assistant"
 	"github.com/deep-muni/voice-assistant/internal/core/screen"
 	"github.com/deep-muni/voice-assistant/internal/core/tools"
@@ -75,7 +74,7 @@ func (d *desk) expect(t *testing.T, mode screen.Mode, text string, list ...strin
 func TestATypedRequestIsCarriedOutAndShown(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var d desk
-		d.session().obey(t.Context(), window.Press{Did: "ask", Text: "mute"})
+		d.session().obey(t.Context(), screen.Press{Did: "ask", Text: "mute"})
 		d.expect(t, screen.Succeeded, "Did mute.")
 	})
 }
@@ -84,9 +83,9 @@ func TestStopEndsTheWorkAndTheListening(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var d desk
 		session := d.session()
-		session.obey(t.Context(), window.Press{Did: "ask", Text: "long"})
+		session.obey(t.Context(), screen.Press{Did: "ask", Text: "long"})
 		d.expect(t, screen.Working, "")
-		session.obey(t.Context(), window.Press{Did: "stop"})
+		session.obey(t.Context(), screen.Press{Did: "stop"})
 		d.expect(t, screen.Succeeded, "Stopped.")
 		if !d.asleep {
 			t.Error("Jarvis went on listening")
@@ -105,8 +104,8 @@ func TestBackgroundWorkIsOpenedAndStoppedFromTheWindow(t *testing.T) {
 	var asked pressed
 	session := d.session()
 	session.jobs = &asked
-	session.obey(t.Context(), window.Press{Did: "open", ID: "job1"})
-	session.obey(t.Context(), window.Press{Did: "cancel", ID: "job2"})
+	session.obey(t.Context(), screen.Press{Did: "open", ID: "job1"})
+	session.obey(t.Context(), screen.Press{Did: "cancel", ID: "job2"})
 	if !slices.Equal(asked.did, []string{"show job1", "stop job2"}) {
 		t.Errorf("did %q", asked.did)
 	}
@@ -114,10 +113,10 @@ func TestBackgroundWorkIsOpenedAndStoppedFromTheWindow(t *testing.T) {
 
 func TestTheOrbWakesJarvisAndTheCountOpensTheList(t *testing.T) {
 	var d desk
-	presses := make(chan window.Press, 3)
-	presses <- window.Press{Did: "listen"}
-	presses <- window.Press{Did: "toggleList"}
-	presses <- window.Press{Did: "launch missiles"}
+	presses := make(chan screen.Press, 3)
+	presses <- screen.Press{Did: "listen"}
+	presses <- screen.Press{Did: "toggleList"}
+	presses <- screen.Press{Did: "launch missiles"}
 	close(presses)
 	session := d.session()
 	session.board.Running([]work.Item{{ID: "job1", Status: work.Doing, Title: "start the server"}})
@@ -131,8 +130,8 @@ func TestTheOrbWakesJarvisAndTheCountOpensTheList(t *testing.T) {
 
 func TestClosingJarvisIsNotAFailure(t *testing.T) {
 	var d desk
-	presses := make(chan window.Press, 1)
-	presses <- window.Press{Did: "close"}
+	presses := make(chan screen.Press, 1)
+	presses <- screen.Press{Did: "close"}
 	if err := d.session().follow(t.Context(), presses); err != nil {
 		t.Errorf("got %v", err)
 	}
@@ -158,12 +157,12 @@ func TestAQuestionStaysOnTheScreenUntilItIsAnswered(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var d desk
 		session := d.session()
-		session.obey(t.Context(), window.Press{Did: "ask", Text: "delete it"})
+		session.obey(t.Context(), screen.Press{Did: "ask", Text: "delete it"})
 		d.expect(t, screen.Asking, "Shall I?", "needs-you Shall I?")
 		if ask := d.shown.Work[0].Ask; ask == nil || ask.Exactly != "rm it" {
 			t.Errorf("shows %+v", ask)
 		}
-		session.obey(t.Context(), window.Press{Did: "answer", Text: "yes"})
+		session.obey(t.Context(), screen.Press{Did: "answer", Text: "yes"})
 		d.expect(t, screen.Succeeded, "Did yes.")
 	})
 }
@@ -172,19 +171,19 @@ func TestWorkForTheUserIsNotListedAsBackgroundWork(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var d desk
 		session := d.session()
-		session.obey(t.Context(), window.Press{Did: "ask", Text: "delete it"})
+		session.obey(t.Context(), screen.Press{Did: "ask", Text: "delete it"})
 		synctest.Wait()
 		d.slow = true
-		session.obey(t.Context(), window.Press{Did: "answer", Text: "yes"})
+		session.obey(t.Context(), screen.Press{Did: "answer", Text: "yes"})
 		d.expect(t, screen.Working, "")
-		session.obey(t.Context(), window.Press{Did: "stop"})
+		session.obey(t.Context(), screen.Press{Did: "stop"})
 	})
 }
 
 func TestAQuestionDisappearsWhenNobodyAnswers(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var d desk
-		d.session().obey(t.Context(), window.Press{Did: "ask", Text: "delete it"})
+		d.session().obey(t.Context(), screen.Press{Did: "ask", Text: "delete it"})
 		time.Sleep(46 * time.Second)
 		d.expect(t, screen.Idle, "")
 	})

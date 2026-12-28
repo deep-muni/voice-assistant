@@ -26,13 +26,20 @@ const (
 
 // State is all the window needs to draw itself.
 type State struct {
-	Mode   Mode   `json:"mode"`
-	Text   string `json:"text"`
-	Paused bool   `json:"paused"`
+	Mode   Mode
+	Text   string
+	Paused bool
 	// Listens means that the next words need no name, whatever else is shown.
-	Listens  bool        `json:"listens"`
-	ListOpen bool        `json:"listOpen"`
-	Work     []work.Item `json:"work"`
+	Listens  bool
+	ListOpen bool
+	Work     []work.Item
+}
+
+// Press is something the user did in the window. ID says with which work, and Text what they typed.
+type Press struct {
+	Did  string
+	ID   string
+	Text string
 }
 
 // Board gathers what is going on and shows a new state after every change.
@@ -61,7 +68,7 @@ type result struct {
 	until time.Time
 }
 
-func NewBoard(show func(State)) *Board { return &Board{show: show, items: []work.Item{}} }
+func NewBoard(show func(State)) *Board { return &Board{show: show} }
 
 func (b *Board) Attention(now voice.Attention) { b.change(func() { b.attention = now }) }
 
@@ -83,8 +90,7 @@ func (b *Board) Settled() { b.change(func() { b.question = nil }) }
 
 // all is what goes on in the background, after what waits for the user. What is being answered now is no news to them.
 func (b *Board) all() []work.Item {
-	// Never nil, because the window expects a list.
-	return append([]work.Item{}, slices.Concat(b.question, b.running)...)
+	return slices.Concat(b.question, b.running)
 }
 
 func (b *Board) ToggleList() { b.change(func() { b.listOpen = !b.listOpen && len(b.running) > 0 }) }

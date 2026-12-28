@@ -186,7 +186,8 @@ internal static unsafe partial class OpenWindows
     private static WindowInfo Describe(nint window, nint front)
     {
         GetWindowThreadProcessId(window, out var process);
-        return new WindowInfo(window, Title(window), ProcessName(process), Belongs(front, window), IsIconic(window));
+        var app = ProcessName(process);
+        return new WindowInfo(window, Title(window), app, WindowKinds.Of(app, ClassName(window)), Belongs(front, window), IsIconic(window));
     }
 
     private static string ProcessName(uint id)

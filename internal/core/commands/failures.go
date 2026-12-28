@@ -11,6 +11,9 @@ const mostNamed = 5
 // ErrUnknownName means nothing on this computer goes by the name in the request.
 var ErrUnknownName = errors.New("nothing here goes by that name")
 
+// ErrNotHere means that this computer can't be controlled in that way.
+var ErrNotHere = errors.New("that is not known for this computer")
+
 // WhichOneError means several apps fit the name, so the user has to choose.
 type WhichOneError struct{ Apps []string }
 

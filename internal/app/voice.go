@@ -4,16 +4,14 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"path/filepath"
 	"slices"
 	"time"
 
-	"github.com/deep-muni/voice-assistant/internal/adapters/helper"
 	"github.com/deep-muni/voice-assistant/internal/adapters/sound"
 	"github.com/deep-muni/voice-assistant/internal/adapters/speech"
-	"github.com/deep-muni/voice-assistant/internal/adapters/window"
 	"github.com/deep-muni/voice-assistant/internal/core/assistant"
 	"github.com/deep-muni/voice-assistant/internal/core/desktop"
+	"github.com/deep-muni/voice-assistant/internal/core/screen"
 	"github.com/deep-muni/voice-assistant/internal/core/tools"
 	"github.com/deep-muni/voice-assistant/internal/core/voice"
 )
@@ -23,61 +21,81 @@ const (
 	orbStep       = 50 * time.Millisecond
 	// audible is the level from which sound of the speakers counts.
 	audible = 0.004
-
-	onlineVoiceProgram = "jarvis.audio.online_voice_server"
 )
 
-func converseAloud(ctx context.Context, settings voiceSettings, callsYou string, folder string, helper *helper.Helper, jarvis *assistant.Assistant, jobs *tools.Background, windowCommand []string) error {
+// senses are what Jarvis hears and speaks with.
+type senses struct {
+	ears ears
+	// rate is how many samples a second the ears need.
+	rate   int
+	voice  speaker
+	listen func(ctx context.Context, heard chan<- []float32) error
+	play   func(ctx context.Context, sound []float32, rate int) error
+}
+
+type ears interface {
+	voice.Ears
+	// Read gives the words in a sound that is already complete.
+	Read(sound []float32) string
+}
+
+type speaker interface {
+	Speak(ctx context.Context, text string) (speech.Speech, error)
+}
+
+// display shows what Jarvis does and passes on what the user presses.
+type display interface {
+	Show(state screen.State)
+	Hear(level float64)
+	Presses() <-chan screen.Press
+}
+
+// surroundings are what else happens with the sound of this computer.
+type surroundings interface {
+	MicrophoneUsers(ctx context.Context) ([]string, error)
+	Played(ctx context.Context, last time.Duration) ([]float32, error)
+}
+
+func converseAloud(ctx context.Context, settings settings, senses senses, shown display, around surroundings, jarvis *assistant.Assistant, jobs *tools.Background) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	ears, reader, closeSpeech, err := openSpeech(settings, folder)
-	if err != nil {
-		return err
-	}
-	defer closeSpeech()
-
-	// Without its window nobody could see that Jarvis listens, so it never listens without one.
-	window, err := window.OpenWindow(windowCommand...)
-	if err != nil {
-		return err
-	}
-	defer window.Close()
-	session := newSession(jarvis, window.Show)
-	session.logsWords = settings.LogWords
-	session.board.ShowsWords = settings.ShowWords
-	greeting, farewell := assistant.Address("Yes?", callsYou), assistant.Address("Standing by.", callsYou)
+	session := newSession(jarvis, shown.Show)
+	session.logsWords = settings.Voice.LogWords
+	session.board.ShowsWords = settings.Voice.ShowWords
 	session.jobs = jobs
 	jobs.Watch(session.showRunning, session.tell)
+	greeting, farewell := assistant.Address("Yes?", settings.CallsYou), assistant.Address("Standing by.", settings.CallsYou)
 	conversation := &voice.Conversation{
-		Name:        settings.Name,
+		Name:        settings.Voice.Name,
 		Greeting:    greeting,
 		Farewell:    farewell,
-		StaysAwake:  time.Duration(settings.StaysAwakeSeconds) * time.Second,
-		Ears:        movingEars{Ears: ears, move: window.Hear, louder: &sound.Gain{}},
-		HearingRate: speech.HearingRate,
-		Mouth:       mouth{voice: reader, prepares: session.board.Prepares, says: session.board.Says, move: window.Hear},
+		StaysAwake:  time.Duration(settings.Voice.StaysAwakeSeconds) * time.Second,
+		Ears:        movingEars{Ears: senses.ears, move: shown.Hear, louder: &sound.Gain{}},
+		HearingRate: senses.rate,
+		Mouth:       mouth{voice: senses.voice, play: senses.play, prepares: session.board.Prepares, says: session.board.Says, move: shown.Hear},
 		Answer:      session.answerAloud,
-		InCall:      desktop.WatchCalls(ctx, helper.MicrophoneUsers, settings.NotCalls).InCall,
-		Speakers:    speakers{helper: helper, ears: ears},
+		InCall:      desktop.WatchCalls(ctx, around.MicrophoneUsers, settings.Voice.NotCalls).InCall,
+		Speakers:    speakers{around: around, ears: senses.ears},
 		News:        session.news,
 		Attends:     session.board.Attention,
 	}
 	session.voice = conversation
+	// From now on it is remembered what this computer plays.
 	conversation.Speakers.Played(ctx, time.Second)
 	// These should come at once when they are needed.
 	go func() {
-		_, _ = reader.Speak(ctx, greeting)
-		_, _ = reader.Speak(ctx, farewell)
+		_, _ = senses.voice.Speak(ctx, greeting)
+		_, _ = senses.voice.Speak(ctx, farewell)
 	}()
 	go jarvis.GetReady(ctx)
 	closed := make(chan error, 1)
 	go func() {
 		defer cancel()
-		closed <- session.follow(ctx, window.Presses())
+		closed <- session.follow(ctx, shown.Presses())
 	}()
 	slog.Info("listening")
-	fmt.Printf("Say %q and what you want. Ctrl+C ends.\n", settings.Name)
-	if err := listen(ctx, cancel, conversation); err != nil {
+	fmt.Printf("Say %q and what you want. Ctrl+C ends.\n", settings.Voice.Name)
+	if err := listen(ctx, cancel, senses, conversation); err != nil {
 		return err
 	}
 	select {
@@ -88,43 +106,17 @@ func converseAloud(ctx context.Context, settings voiceSettings, callsYou string,
 	}
 }
 
-func listen(ctx context.Context, cancel context.CancelFunc, conversation *voice.Conversation) error {
+func listen(ctx context.Context, cancel context.CancelFunc, senses senses, conversation *voice.Conversation) error {
 	heard, lost := make(chan []float32, chunksWaiting), make(chan error, 1)
-	go func() { lost <- sound.NewMicrophone(speech.HearingRate).Listen(ctx, heard) }()
+	go func() { lost <- senses.listen(ctx, heard) }()
 	conversation.Hold(ctx, heard)
 	cancel()
 	return <-lost
 }
 
-func openSpeech(settings voiceSettings, folder string) (*speech.Ears, *speech.Voices, func(), error) {
-	models := within(folder, settings.Models)
-	ears, err := speech.NewEars(models)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	local, err := speech.NewVoice(models)
-	if err != nil {
-		ears.Close()
-		return nil, nil, nil, err
-	}
-	closeLocal := func() { local.Close(); ears.Close() }
-	if settings.Online == "" {
-		return ears, speech.NewVoices(nil, local), closeLocal, nil
-	}
-	online := speech.NewOnlineVoice(within(folder, settings.Python), "-m", onlineVoiceProgram, settings.Online)
-	return ears, speech.NewVoices(online, local), func() { online.Close(); closeLocal() }, nil
-}
-
-func within(folder, path string) string {
-	if filepath.IsAbs(path) {
-		return path
-	}
-	return filepath.Join(folder, path)
-}
-
 // movingEars let the orb move with what they hear.
 type movingEars struct {
-	*speech.Ears
+	voice.Ears
 	move   func(level float64)
 	louder *sound.Gain
 }
@@ -137,8 +129,8 @@ func (e movingEars) Hear(chunk []float32) (string, bool) {
 
 // speakers read the words in what this computer plays with the same ears that listen to the user, so both are misheard alike.
 type speakers struct {
-	helper *helper.Helper
-	ears   *speech.Ears
+	around surroundings
+	ears   ears
 }
 
 func (s speakers) Words(ctx context.Context, last time.Duration) string {
@@ -153,7 +145,7 @@ func (s speakers) Played(ctx context.Context, last time.Duration) bool {
 }
 
 func (s speakers) played(ctx context.Context, last time.Duration) []float32 {
-	played, err := s.helper.Played(ctx, last)
+	played, err := s.around.Played(ctx, last)
 	if err != nil {
 		slog.Warn("cannot tell what this computer plays", "error", err)
 	}
@@ -164,7 +156,8 @@ func (s speakers) played(ctx context.Context, last time.Duration) []float32 {
 }
 
 type mouth struct {
-	voice    *speech.Voices
+	voice    speaker
+	play     func(ctx context.Context, sound []float32, rate int) error
 	prepares func()
 	says     func(text string)
 	move     func(level float64)
@@ -185,7 +178,7 @@ func (m mouth) Say(ctx context.Context, text string, starts func(sound []float32
 	words := voice.LongerPauses(spoken.Sound, spoken.Rate)
 	go moveAlong(ctx, words, spoken.Rate, m.move)
 	starts(words, spoken.Rate)
-	return sound.Play(ctx, words, spoken.Rate)
+	return m.play(ctx, words, spoken.Rate)
 }
 
 // moveAlong lets the orb move with what is being said.

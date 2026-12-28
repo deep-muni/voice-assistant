@@ -1,6 +1,7 @@
 package window
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/deep-muni/voice-assistant/internal/core/screen"
+	"github.com/deep-muni/voice-assistant/internal/core/work"
 )
 
 func windowThat(t *testing.T, wait time.Duration, script string) (*Window, error) {
@@ -78,5 +80,21 @@ func TestAWindowThatCannotOpenSaysWhy(t *testing.T) {
 	}
 	if _, err := OpenWindow("/nowhere/window"); err == nil {
 		t.Error("a missing window went unnoticed")
+	}
+}
+
+func TestThePageGetsTheStateAsItExpectsIt(t *testing.T) {
+	for want, now := range map[string]screen.State{
+		`{"mode":"idle","text":"","paused":false,"listens":false,"listOpen":false,"work":[]}`: {Mode: screen.Idle},
+		`{"mode":"asking","text":"Shall I?","paused":true,"listens":true,"listOpen":true,"work":[{"id":"question1","status":"needs-you","title":"Shall I?","detail":"","ask":{"question":"Shall I?","exactly":"rm it","yes":"Yes"}},{"id":"job1","status":"doing","title":"a server","detail":"Since 9:15 AM"}]}`: {
+			Mode: screen.Asking, Text: "Shall I?", Paused: true, Listens: true, ListOpen: true, Work: []work.Item{
+				{ID: "question1", Status: work.NeedsYou, Title: "Shall I?", Ask: &work.Ask{Question: "Shall I?", Exactly: "rm it", Yes: "Yes"}},
+				{ID: "job1", Status: work.Doing, Title: "a server", Detail: "Since 9:15 AM"},
+			},
+		},
+	} {
+		if line, err := json.Marshal(drawn(now)); err != nil || string(line) != want {
+			t.Errorf("sent %s, %v\nwant %s", line, err, want)
+		}
 	}
 }

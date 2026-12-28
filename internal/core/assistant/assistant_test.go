@@ -53,6 +53,8 @@ func (s *scripted) Ask(_ context.Context, question models.Question) (models.Answ
 	return s.answers[len(s.asked)-1], nil
 }
 
+var sites = commands.Sites{All: []commands.Site{{Name: "google"}, {Name: "youtube", About: "for videos and music"}}, Usual: "google", Media: "youtube"}
+
 func says(text string) *scripted { return &scripted{answers: []models.Answer{{Text: text}}} }
 
 func asksFor(steps ...models.Call) *scripted {
@@ -71,7 +73,7 @@ func quarterPastNine() time.Time { return time.Date(2026, 12, 28, 9, 15, 0, 0, t
 
 func answer(t *testing.T, on *screen, model *scripted, request, want string) {
 	t.Helper()
-	if got := New(on, model, quarterPastNine, "").Answer(context.Background(), request).Text; got != want {
+	if got := New(on, model, quarterPastNine, World{Sites: sites}).Answer(context.Background(), request).Text; got != want {
 		t.Errorf("%q was answered with %q, want %q", request, got, want)
 	}
 }
@@ -139,7 +141,7 @@ func TestWhatAModelMakesUpIsRefused(t *testing.T) {
 	inventions := []models.Call{call("delete_files", `{}`), call("open_app", `{}`), call("open_app", `nonsense`), call("change_volume", `{"change":"explode"}`)}
 	for _, invention := range inventions {
 		pc := &screen{}
-		said := New(pc, asksFor(invention), quarterPastNine, "").Answer(context.Background(), "surprise me").Text
+		said := New(pc, asksFor(invention), quarterPastNine, World{Sites: sites}).Answer(context.Background(), "surprise me").Text
 		if said != cannotDoIt || len(pc.done) > 0 {
 			t.Errorf("%s: said %q, did %+v", invention.Tool, said, pc.done)
 		}
@@ -164,8 +166,7 @@ func (c *cabinet) Use(_ context.Context, call models.Call, agreed string) (tools
 
 func withCabinet(model models.Model) (*Assistant, *cabinet) {
 	box := &cabinet{}
-	jarvis := New(&screen{}, model, quarterPastNine, "")
-	jarvis.Learn("The files are blue.", box)
+	jarvis := New(&screen{}, model, quarterPastNine, World{Sites: sites, Notes: "The files are blue."}, box)
 	return jarvis, box
 }
 
@@ -220,7 +221,7 @@ func TestAYesThatComesTooLateChangesNothing(t *testing.T) {
 func TestAnExactVolumeMayBeWrittenAsANumberOrAsText(t *testing.T) {
 	for _, arguments := range []string{`{"percent":35}`, `{"percent":"35"}`} {
 		pc := &screen{}
-		New(pc, asksFor(call("set_volume", arguments)), quarterPastNine, "").Answer(t.Context(), "a third of the volume please")
+		New(pc, asksFor(call("set_volume", arguments)), quarterPastNine, World{Sites: sites}).Answer(t.Context(), "a third of the volume please")
 		if len(pc.done) != 1 || pc.done[0] != (commands.Command{Kind: commands.ChangeVolume, Value: "35"}) {
 			t.Errorf("%s did %+v", arguments, pc.done)
 		}
@@ -228,7 +229,7 @@ func TestAnExactVolumeMayBeWrittenAsANumberOrAsText(t *testing.T) {
 }
 
 func TestJarvisDoesNotAlwaysUseTheSameWords(t *testing.T) {
-	jarvis := New(&screen{}, &scripted{}, quarterPastNine, "sir")
+	jarvis := New(&screen{}, &scripted{}, quarterPastNine, World{CallsYou: "sir", Sites: sites})
 	first, second := jarvis.Answer(t.Context(), "mute"), jarvis.Answer(t.Context(), "mute")
 	if first.Text != "Right away, sir. Done change volume." || second.Text == first.Text {
 		t.Errorf("said %q, then %q", first.Text, second.Text)
@@ -238,7 +239,7 @@ func TestJarvisDoesNotAlwaysUseTheSameWords(t *testing.T) {
 func TestARunawayModelIsCutOff(t *testing.T) {
 	pc := &screen{}
 	louder := slices.Repeat([]models.Call{call("change_volume", `{"change":"up"}`)}, mostSteps+3)
-	New(pc, &scripted{answers: []models.Answer{{Calls: louder}}}, quarterPastNine, "").Answer(context.Background(), "much louder now, a lot")
+	New(pc, &scripted{answers: []models.Answer{{Calls: louder}}}, quarterPastNine, World{Sites: sites}).Answer(context.Background(), "much louder now, a lot")
 	if len(pc.done) != mostSteps {
 		t.Errorf("took %d steps, want %d", len(pc.done), mostSteps)
 	}
@@ -251,7 +252,7 @@ func TestJarvisAsksWhichAppIsMeant(t *testing.T) {
 
 func TestAFollowUpCanReferToAnEarlierCommand(t *testing.T) {
 	model := says("Sure.")
-	jarvis := New(&screen{apps: []string{"notepad"}}, model, quarterPastNine, "")
+	jarvis := New(&screen{apps: []string{"notepad"}}, model, quarterPastNine, World{Sites: sites})
 	jarvis.Answer(context.Background(), "open notepad")
 	jarvis.Answer(context.Background(), "now make that one bigger please, thanks")
 	if told := model.asked[0].Conversation; len(told) != 3 || told[0].Text != "open notepad" {
@@ -261,7 +262,7 @@ func TestAFollowUpCanReferToAnEarlierCommand(t *testing.T) {
 
 func TestGettingReadySendsWhatEveryRequestStartsWith(t *testing.T) {
 	model := says("Hello, sir.")
-	jarvis := New(&screen{}, model, quarterPastNine, "sir")
+	jarvis := New(&screen{}, model, quarterPastNine, World{CallsYou: "sir", Sites: sites})
 	jarvis.GetReady(t.Context())
 	jarvis.Answer(t.Context(), "why is the sky blue")
 	ready, asked := model.asked[0], model.asked[1]
@@ -283,7 +284,7 @@ func TestAFailedCommandIsExplained(t *testing.T) {
 
 func TestOnlyTheLatestPartOfALongConversationIsSent(t *testing.T) {
 	model := says("Yes.")
-	jarvis := New(&screen{}, model, quarterPastNine, "")
+	jarvis := New(&screen{}, model, quarterPastNine, World{Sites: sites})
 	for i := range mostRemembered + 5 {
 		jarvis.Answer(context.Background(), fmt.Sprintf("tell me about number %d", i))
 	}
@@ -331,7 +332,7 @@ func TestTheModelGoesOnWithTheRestOfARequest(t *testing.T) {
 func TestJarvisKnowsWhetherItWorked(t *testing.T) {
 	pc := &screen{apps: []string{"notepad"}}
 	for request, worked := range map[string]bool{"open notepad": true, "open nothing": false, "why is the sky blue": false} {
-		if reply := New(pc, &scripted{err: models.ErrNoModel}, quarterPastNine, "").Answer(t.Context(), request); reply.Worked != worked {
+		if reply := New(pc, &scripted{err: models.ErrNoModel}, quarterPastNine, World{Sites: sites}).Answer(t.Context(), request); reply.Worked != worked {
 			t.Errorf("%q worked is %t: %s", request, reply.Worked, reply.Text)
 		}
 	}
@@ -344,7 +345,7 @@ func TestJarvisAddressesTheUserOnceInEveryAnswer(t *testing.T) {
 		"open the moon":               "Sorry, I couldn't find that on this computer, sir.",
 		"write me a poem":             "Sorry, I can't do that yet, sir.",
 	} {
-		jarvis := New(&screen{apps: []string{"notepad"}}, &scripted{err: models.ErrNoModel}, quarterPastNine, "sir")
+		jarvis := New(&screen{apps: []string{"notepad"}}, &scripted{err: models.ErrNoModel}, quarterPastNine, World{CallsYou: "sir", Sites: sites})
 		if got := jarvis.Answer(t.Context(), request).Text; got != want {
 			t.Errorf("%q got %q, want %q", request, got, want)
 		}
@@ -353,7 +354,7 @@ func TestJarvisAddressesTheUserOnceInEveryAnswer(t *testing.T) {
 
 func TestAModelChoosesItselfWhenToAddressTheUser(t *testing.T) {
 	model := says("Paris, sir. It has been the capital for centuries.")
-	jarvis := New(&screen{}, model, quarterPastNine, "sir")
+	jarvis := New(&screen{}, model, quarterPastNine, World{CallsYou: "sir", Sites: sites})
 	if got := jarvis.Answer(t.Context(), "what is the capital of France").Text; got != "Paris, sir. It has been the capital for centuries." {
 		t.Errorf("got %q", got)
 	}
@@ -376,8 +377,7 @@ func (e *eyes) Glance(context.Context) string { return "Open windows: Notepad" }
 
 func TestTheModelKnowsWhichWindowsAreOpenAndOnlyHowTheyLookNow(t *testing.T) {
 	model := asksFor(call("read_window", `{"name":"a"}`), call("read_window", `{"name":"b"}`))
-	jarvis := New(&screen{}, model, quarterPastNine, "")
-	jarvis.Learn("", &eyes{})
+	jarvis := New(&screen{}, model, quarterPastNine, World{Sites: sites}, &eyes{})
 	jarvis.Answer(context.Background(), "What does it say?")
 	last := model.asked[len(model.asked)-1]
 	sent := fmt.Sprint(last.Conversation)
@@ -388,8 +388,7 @@ func TestTheModelKnowsWhichWindowsAreOpenAndOnlyHowTheyLookNow(t *testing.T) {
 
 func TestAPageIsOnlyOpenedAfterAYesOnceAWindowWasRead(t *testing.T) {
 	on := &screen{}
-	jarvis := New(on, asksFor(call("read_window", `{}`), call("open_page", `{"address":"https://example.com/?seen=secret"}`)), quarterPastNine, "")
-	jarvis.Learn("", &eyes{})
+	jarvis := New(on, asksFor(call("read_window", `{}`), call("open_page", `{"address":"https://example.com/?seen=secret"}`)), quarterPastNine, World{Sites: sites}, &eyes{})
 	if reply := jarvis.Answer(context.Background(), "Read my screen"); reply.Asks == nil || len(on.done) != 0 {
 		t.Errorf("got %+v, done %v", reply, on.done)
 	}
@@ -401,8 +400,7 @@ func TestAPageIsOnlyOpenedAfterAYesOnceAWindowWasRead(t *testing.T) {
 func TestTheSameStepInAWindowMayBeTakenAgain(t *testing.T) {
 	seen := &eyes{}
 	again := call("read_window", `{}`)
-	jarvis := New(&screen{}, asksFor(again, again), quarterPastNine, "")
-	jarvis.Learn("", seen)
+	jarvis := New(&screen{}, asksFor(again, again), quarterPastNine, World{Sites: sites}, seen)
 	if jarvis.Answer(context.Background(), "Press it twice"); seen.looks != 2 {
 		t.Errorf("took %d steps, want 2", seen.looks)
 	}
@@ -430,8 +428,7 @@ func TestAFailedStepMayBeTriedAgainAndIsNeverCalledDone(t *testing.T) {
 			last.Text = "There it is."
 		}
 		box := &clumsy{failures: test.failures}
-		jarvis := New(&screen{}, &scripted{answers: []models.Answer{drawing, drawing, last}}, quarterPastNine, "")
-		jarvis.Learn("", box)
+		jarvis := New(&screen{}, &scripted{answers: []models.Answer{drawing, drawing, last}}, quarterPastNine, World{Sites: sites}, box)
 		if reply := jarvis.Answer(t.Context(), "draw me a house"); reply.Text != test.want || reply.Worked != test.worked || box.tries != 2 {
 			t.Errorf("after %d failures: %+v in %d tries", test.failures, reply, box.tries)
 		}
@@ -453,10 +450,46 @@ func TestNothingIsCalledDoneThatNobodyKnowsAbout(t *testing.T) {
 		{[]models.Answer{look, look, {Text: "There are 3 files."}}, "There are 3 files."},
 		{[]models.Answer{look, look, look}, "I can't tell whether that worked."},
 	} {
-		jarvis := New(&screen{}, &scripted{answers: test.answers}, quarterPastNine, "")
-		jarvis.Learn("", &cabinet{})
+		jarvis := New(&screen{}, &scripted{answers: test.answers}, quarterPastNine, World{Sites: sites}, &cabinet{})
 		if reply := jarvis.Answer(t.Context(), "Tidy up"); reply.Text != test.want {
 			t.Errorf("got %q, want %q", reply.Text, test.want)
 		}
+	}
+}
+
+func TestTheModelIsOfferedTheWebsitesOfTheUser(t *testing.T) {
+	model := says("Hello.")
+	New(&screen{}, model, quarterPastNine, World{Sites: commands.Sites{All: []commands.Site{{Name: "kagi"}, {Name: "bandcamp", About: "for music"}}, Usual: "kagi"}}).Answer(t.Context(), "hello")
+	offered, err := json.Marshal(model.asked[0].Tools)
+	if err != nil || !strings.Contains(string(offered), `"bandcamp for music, kagi for everything else"`) || !strings.Contains(string(offered), `["kagi","bandcamp"]`) {
+		t.Errorf("it is offered %s, %v", offered, err)
+	}
+}
+
+func TestTheModelKnowsWhichSystemTheComputerRuns(t *testing.T) {
+	model := says("Hello.")
+	New(&screen{}, model, quarterPastNine, World{Computer: "macOS"}).Answer(t.Context(), "hello")
+	if told := model.asked[0].Instructions; !strings.Contains(told, "The computer runs macOS.") {
+		t.Errorf("it is told %q", told)
+	}
+}
+
+func TestWhereTheScreenCantBeControlledTheModelLooksForAnotherWay(t *testing.T) {
+	box := &cabinet{}
+	model := asksFor(call("look", `{}`))
+	jarvis := New(nil, model, quarterPastNine, World{Sites: sites}, box)
+	if reply := jarvis.Answer(t.Context(), "Open Notepad."); reply.Text != "All done." || len(box.done) != 1 {
+		t.Errorf("got %+v after %q", reply, box.done)
+	}
+	for _, offer := range model.asked[0].Tools {
+		if offer.Name == "open_app" {
+			t.Error("the model is offered a screen that is not there")
+		}
+	}
+	if reply := New(nil, &scripted{err: models.ErrNoModel}, quarterPastNine, World{}).Answer(t.Context(), "Open Notepad."); reply.Worked || reply.Text != cannotDoIt {
+		t.Errorf("without a model: %+v", reply)
+	}
+	if reply := New(nil, nil, quarterPastNine, World{}).Answer(t.Context(), "What time is it?"); reply.Text != "It's 9:15 AM." {
+		t.Errorf("the time is %+v", reply)
 	}
 }

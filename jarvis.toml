@@ -91,12 +91,17 @@ environment = { GH_PROMPT_DISABLED = "1", NO_COLOR = "1" }
 # Websites you can open by name, such as "open youtube". What you search for goes at the end of the search address.
 [websites]
 google = { address = "https://www.google.com/", search = "https://www.google.com/search?q=" }
-youtube = { address = "https://www.youtube.com/", search = "https://www.youtube.com/results?search_query=" }
+youtube = { address = "https://www.youtube.com/", search = "https://www.youtube.com/results?search_query=", about = "for videos and music" }
 wikipedia = { address = "https://www.wikipedia.org/", search = "https://en.wikipedia.org/w/index.php?search=" }
-maps = { address = "https://www.google.com/maps", search = "https://www.google.com/maps/search/?api=1&query=" }
+maps = { address = "https://www.google.com/maps", search = "https://www.google.com/maps/search/?api=1&query=", about = "only for places" }
 github = { address = "https://github.com/", search = "https://github.com/search?q=" }
 amazon = { address = "https://www.amazon.in/", search = "https://www.amazon.in/s?k=" }
 gmail = { address = "https://mail.google.com/" }
+
+# Where to look something up when you name no website, and where to play music and videos.
+[search]
+usual = "google"
+media = "youtube"
 
 # The .NET program that runs the Windows part. A name is looked up on the PATH; a full path works too.
 [windows]

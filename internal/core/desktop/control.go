@@ -18,16 +18,31 @@ import (
 )
 
 type App struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID   string
+	Name string
 }
 
+// WindowKind tells windows apart for which other rules count. Each system knows the programs it has.
+type WindowKind string
+
+const (
+	Ordinary WindowKind = ""
+	// Terminal windows run other programs, which end with them.
+	Terminal WindowKind = "terminal"
+	// Browser windows can send what is typed there to others.
+	Browser WindowKind = "browser"
+	// Drawing windows hold a picture that dragging the mouse draws on.
+	Drawing WindowKind = "drawing"
+)
+
 type Window struct {
-	ID        int64  `json:"id"`
-	Title     string `json:"title"`
-	App       string `json:"app"`
-	Front     bool   `json:"front"`
-	Minimised bool   `json:"minimised"`
+	ID    int64
+	Title string
+	// App is the name of the program, which can differ from what people call it.
+	App       string
+	Kind      WindowKind
+	Front     bool
+	Minimised bool
 }
 
 // System is what each operating system has to offer. Windows come with the most recently used first.
@@ -51,9 +66,6 @@ const (
 	// An app that was already running often shows the window it has instead of a new one.
 	ownWindowWait = 1500 * time.Millisecond
 )
-
-// terminals are the programs whose windows run other programs.
-var terminals = []string{"WindowsTerminal", "cmd", "powershell", "pwsh", "conhost", "OpenConsole", "wsl", "mintty"}
 
 type Control struct {
 	system    System
@@ -205,7 +217,7 @@ func (c *Control) close(ctx context.Context, name, agreed string) (string, error
 	if err != nil {
 		return "", err
 	}
-	if slices.ContainsFunc(terminals, func(terminal string) bool { return strings.EqualFold(window.App, terminal) }) {
+	if window.Kind == Terminal {
 		question := tools.NeedsYes{Question: "Shall I close the terminal? What runs in it will end.", Exactly: window.Title}
 		if err := question.Unless(agreed); err != nil {
 			return "", err

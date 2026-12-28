@@ -32,14 +32,33 @@ type Doer interface {
 	Do(ctx context.Context, command commands.Command) (string, error)
 }
 
+// noScreen stands in where the screen can't be controlled, so that all the rest still works there.
+type noScreen struct{}
+
+func (noScreen) Do(context.Context, commands.Command) (string, error) {
+	return "", commands.ErrNotHere
+}
+
+// World is what Jarvis knows about its user and their computer. All of it may be left out.
+type World struct {
+	// CallsYou is how the user is addressed, such as "sir".
+	CallsYou string
+	// Computer names its operating system, such as "Windows", so that a model knows which apps to expect.
+	Computer string
+	// Sites are the websites that can be searched by name.
+	Sites commands.Sites
+	// Notes are facts about the user's work that a model should know.
+	Notes string
+}
+
 type Assistant struct {
 	desktop      Doer
 	boxes        []tools.Box
 	model        models.Model
+	reader       *commands.Reader
 	now          func() time.Time
-	callsYou     string
+	world        World
 	manner       *manner
-	notes        string
 	conversation []models.Message
 	waiting      *question
 }
@@ -51,15 +70,23 @@ type question struct {
 	goOn  func(ctx context.Context, agreed string) Reply
 }
 
-// New takes how to address the user, such as "sir", or nothing.
-func New(desktop Doer, model models.Model, now func() time.Time, callsYou string) *Assistant {
-	return &Assistant{desktop: desktop, boxes: []tools.Box{desktopBox{desktop}, restBox{}}, model: model, now: now, callsYou: callsYou, manner: &manner{callsYou: callsYou}}
-}
-
-// Learn gives Jarvis more tools, and notes about the user's world that a model should know.
-func (a *Assistant) Learn(notes string, boxes ...tools.Box) {
-	a.notes = strings.TrimSpace(notes)
-	a.boxes = append(a.boxes, boxes...)
+// New takes what controls the screen, or nil where nothing can, and more tools for the model.
+func New(desktop Doer, model models.Model, now func() time.Time, world World, boxes ...tools.Box) *Assistant {
+	boxes = append([]tools.Box{restBox{}}, boxes...)
+	if desktop == nil {
+		desktop = noScreen{}
+	} else {
+		boxes = append([]tools.Box{newDesktopBox(desktop, world.Sites)}, boxes...)
+	}
+	return &Assistant{
+		desktop: desktop,
+		boxes:   boxes,
+		model:   model,
+		reader:  commands.NewReader(world.Sites),
+		now:     now,
+		world:   world,
+		manner:  &manner{callsYou: world.CallsYou},
+	}
 }
 
 // Reply is what to say, and whether everything asked for was done.
@@ -101,7 +128,7 @@ func (a *Assistant) settle(ctx context.Context, request string) Reply {
 
 func (a *Assistant) ask(needs tools.NeedsYes, goOn func(ctx context.Context, agreed string) Reply) Reply {
 	a.waiting = &question{NeedsYes: needs, until: a.now().Add(consent.Patience), goOn: goOn}
-	return Reply{Text: Address(needs.Question, a.callsYou), Worked: true, Asks: &needs}
+	return Reply{Text: Address(needs.Question, a.world.CallsYou), Worked: true, Asks: &needs}
 }
 
 // GetReady lets the model load and read its instructions, so the first request does not wait for that.
@@ -113,7 +140,7 @@ func (a *Assistant) GetReady(ctx context.Context) {
 }
 
 func (a *Assistant) handle(ctx context.Context, request string) Reply {
-	understood, certain := commands.Understand(request)
+	understood, certain := a.reader.Understand(request)
 	if !certain {
 		return a.askModel(ctx, cannotDoIt)
 	}
@@ -128,6 +155,9 @@ func (a *Assistant) follow(ctx context.Context, all []commands.Command, said []s
 		result, err := a.do(ctx, command)
 		if errors.Is(err, commands.ErrUnknownName) {
 			return a.askModel(ctx, cannotFindIt, said...)
+		}
+		if errors.Is(err, commands.ErrNotHere) {
+			return a.askModel(ctx, cannotDoIt, said...)
 		}
 		if needs, isQuestion := errors.AsType[tools.NeedsYes](err); isQuestion {
 			return a.ask(needs, func(ctx context.Context, agreed string) Reply { return a.follow(ctx, all[i:], said, agreed) })
@@ -147,7 +177,7 @@ func (a *Assistant) follow(ctx context.Context, all []commands.Command, said []s
 }
 
 func (a *Assistant) reply(text string, worked bool) Reply {
-	return Reply{Text: Address(text, a.callsYou), Worked: worked}
+	return Reply{Text: Address(text, a.world.CallsYou), Worked: worked}
 }
 
 // failure also tells when something was done before it went wrong.

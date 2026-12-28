@@ -5,11 +5,9 @@ package helper
 import (
 	"bufio"
 	"context"
-	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
-	"math"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -38,35 +36,8 @@ type process struct {
 	answers chan reply
 }
 
-type request struct {
-	ID     int    `json:"id"`
-	Action string `json:"action"`
-	App    string `json:"app,omitempty"`
-	Window int64  `json:"window,omitempty"`
-	Value  string `json:"value,omitempty"`
-	// Element is the number of something in the window, and Expected the name it had.
-	Element  int    `json:"element,omitempty"`
-	Expected string `json:"expected,omitempty"`
-	Points   []int  `json:"points,omitempty"`
-	// Terminal means that it is meant for a terminal.
-	Terminal bool `json:"terminal,omitempty"`
-}
-
-type reply struct {
-	ID              int               `json:"id"`
-	Error           string            `json:"error"`
-	Apps            []desktop.App     `json:"apps"`
-	Windows         []desktop.Window  `json:"windows"`
-	Elements        []desktop.Element `json:"elements"`
-	Volume          int               `json:"volume"`
-	Appeared        bool              `json:"appeared"`
-	Picture         desktop.Picture   `json:"picture"`
-	MicrophoneUsers []string          `json:"microphoneUsers"`
-	Played          []byte            `json:"played"`
-}
-
-// NewHelper takes the command that starts the helper.
-func NewHelper(command ...string) *Helper {
+// New takes the command that starts the helper.
+func New(command ...string) *Helper {
 	return &Helper{command: command}
 }
 
@@ -76,7 +47,7 @@ func (h *Helper) Apps(ctx context.Context, fresh bool) ([]desktop.App, error) {
 		value = "fresh"
 	}
 	answer, err := h.ask(ctx, request{Action: "apps", Value: value})
-	return answer.Apps, err
+	return each(answer.Apps, func(one app) desktop.App { return desktop.App(one) }), err
 }
 
 func (h *Helper) Open(ctx context.Context, app desktop.App) error {
@@ -91,7 +62,7 @@ func (h *Helper) Browse(ctx context.Context, address string) error {
 
 func (h *Helper) Windows(ctx context.Context) ([]desktop.Window, error) {
 	answer, err := h.ask(ctx, request{Action: "windows"})
-	return answer.Windows, err
+	return each(answer.Windows, func(one window) desktop.Window { return desktop.Window(one) }), err
 }
 
 func (h *Helper) BringToFront(ctx context.Context, window desktop.Window) error {
@@ -111,7 +82,7 @@ func (h *Helper) Close(ctx context.Context, window desktop.Window) error {
 
 func (h *Helper) Read(ctx context.Context, window desktop.Window) ([]desktop.Element, error) {
 	answer, err := h.ask(ctx, request{Action: "read", Window: window.ID})
-	return answer.Elements, err
+	return each(answer.Elements, func(one element) desktop.Element { return desktop.Element(one) }), err
 }
 
 func (h *Helper) Click(ctx context.Context, window desktop.Window, element desktop.Element, how string, place []int) error {
@@ -165,11 +136,7 @@ func (h *Helper) MicrophoneUsers(ctx context.Context) ([]string, error) {
 // The helper remembers it from the first time it is asked.
 func (h *Helper) Played(ctx context.Context, last time.Duration) ([]float32, error) {
 	answer, err := h.ask(ctx, request{Action: "played", Value: strconv.FormatInt(last.Milliseconds(), 10)})
-	samples := make([]float32, len(answer.Played)/2)
-	for i := range samples {
-		samples[i] = float32(int16(binary.LittleEndian.Uint16(answer.Played[2*i:]))) / -math.MinInt16
-	}
-	return samples, err
+	return samplesOf(answer.Played), err
 }
 
 // Start gets the helper ready, so the first request does not wait for it.
@@ -273,7 +240,10 @@ func read(output io.Reader, from *process) {
 // Picture is taken of one window only, never of what covers it.
 func (h *Helper) Picture(ctx context.Context, window desktop.Window) (desktop.Picture, error) {
 	answer, err := h.ask(ctx, request{Action: "picture", Window: window.ID})
-	return answer.Picture, err
+	if err != nil {
+		return desktop.Picture{}, err
+	}
+	return answer.Picture.unpacked()
 }
 
 // technical failures begin with the name of what went wrong in the desktop helper, such as "IOException: ".

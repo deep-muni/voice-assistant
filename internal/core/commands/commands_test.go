@@ -5,9 +5,11 @@ import (
 	"testing"
 )
 
+var sites = Sites{All: []Site{{Name: "google"}, {Name: "youtube"}, {Name: "wikipedia"}}, Usual: "google", Media: "youtube"}
+
 func expect(t *testing.T, sentence string, want ...Command) {
 	t.Helper()
-	got, understood := Understand(sentence)
+	got, understood := NewReader(sites).Understand(sentence)
 	if !understood || !slices.Equal(got, want) {
 		t.Errorf("%q was understood as %+v (%t), want %+v", sentence, got, understood, want)
 	}
@@ -15,7 +17,7 @@ func expect(t *testing.T, sentence string, want ...Command) {
 
 func expectNotUnderstood(t *testing.T, sentence string) {
 	t.Helper()
-	if got, understood := Understand(sentence); understood {
+	if got, understood := NewReader(sites).Understand(sentence); understood {
 		t.Errorf("%q was wrongly understood as %+v", sentence, got)
 	}
 }
@@ -135,4 +137,30 @@ func TestTheWeatherIsLookedUp(t *testing.T) {
 
 func TestASearchCanBeOneOfSeveralCommands(t *testing.T) {
 	expect(t, "search for pizza and open notepad", Command{Kind: SearchWeb, Target: "pizza", Value: "google"}, Command{Kind: OpenApp, Target: "notepad"})
+}
+
+func TestOnlyTheWebsitesOfTheUserAreKnown(t *testing.T) {
+	reader := NewReader(Sites{All: []Site{{Name: "Kagi"}, {Name: "dev.to"}}, Usual: "Kagi"})
+	for sentence, want := range map[string]Command{
+		"search for flights to Goa":         {Kind: SearchWeb, Target: "flights to goa", Value: "Kagi"},
+		"kagi flights to Goa":               {Kind: SearchWeb, Target: "flights to goa", Value: "Kagi"},
+		"look up generics on dev.to":        {Kind: SearchWeb, Target: "generics", Value: "dev.to"},
+		"look up Ada Lovelace on Wikipedia": {Kind: SearchWeb, Target: "ada lovelace on wikipedia", Value: "Kagi"},
+		"open youtube":                      {Kind: OpenApp, Target: "youtube"},
+	} {
+		if got, understood := reader.Understand(sentence); !understood || len(got) != 1 || got[0] != want {
+			t.Errorf("%q was understood as %+v (%t), want %+v", sentence, got, understood, want)
+		}
+	}
+	if got, understood := reader.Understand("play some jazz"); understood {
+		t.Errorf("without a website for music, it was understood as %+v", got)
+	}
+}
+
+func TestWithoutAnyWebsiteNothingIsSearched(t *testing.T) {
+	for _, sentence := range []string{"search for flights to Goa", "what's the weather", "play some jazz"} {
+		if got, understood := NewReader(Sites{}).Understand(sentence); understood {
+			t.Errorf("%q was understood as %+v", sentence, got)
+		}
+	}
 }

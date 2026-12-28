@@ -19,12 +19,13 @@ const module = "github.com/deep-muni/voice-assistant/internal/"
 
 // coreUses is all that each part of the core may know about the others. A part that is missing may know none.
 var coreUses = map[string][]string{
-	"core/assistant":       {"core/commands", "core/consent", "core/models", "core/tools"},
-	"core/desktop":         {"core/commands", "core/models", "core/tools"},
-	"core/screen":          {"core/voice", "core/work"},
-	"core/tools":           {"core/models"},
-	"core/tools/toolstest": {"core/models", "core/tools"},
-	"core/voice":           {"core/consent"},
+	"core/assistant":         {"core/commands", "core/consent", "core/models", "core/tools"},
+	"core/models/modelstest": {"core/models"},
+	"core/desktop":           {"core/commands", "core/models", "core/tools"},
+	"core/screen":            {"core/voice", "core/work"},
+	"core/tools":             {"core/models"},
+	"core/tools/toolstest":   {"core/models", "core/tools"},
+	"core/voice":             {"core/consent"},
 }
 
 // outside is what the core never touches itself: files, programs, the network and the operating system.

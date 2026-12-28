@@ -1,8 +1,6 @@
 package screen
 
 import (
-	"encoding/json"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -122,14 +120,6 @@ func TestTheWorkListClosesWhenNothingIsLeft(t *testing.T) {
 	if board.ToggleList(); shown.ListOpen {
 		t.Error("an empty list opened")
 	}
-}
-
-func TestAnEmptyWorkListIsStillAList(t *testing.T) {
-	NewBoard(func(state State) {
-		if line, err := json.Marshal(state); err != nil || !strings.Contains(string(line), `"work":[]`) {
-			t.Errorf("sent %s, %v", line, err)
-		}
-	}).Attention(voice.Asleep)
 }
 
 func TestTheOrbKeepsItsColourWhileAnAnswerGetsItsVoice(t *testing.T) {

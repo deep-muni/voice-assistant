@@ -28,7 +28,7 @@ const (
 const ThisWindow = ""
 
 // Command is one thing to do. Target names an app, a window or what to search for; Value says how or where, such as
-// "left", "up" or "youtube".
+// "left", "up" or the website to search.
 type Command struct {
 	Kind   Kind
 	Target string
@@ -41,11 +41,7 @@ const (
 	longestName  = 4
 	mostCommands = 5
 
-	// usualSearch is the website that is searched when the user names none.
-	usualSearch = "google"
-	videoSearch = "youtube"
-	level       = `(\d{1,3}|half|full|maximum|max|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?: ?%| percent)?`
-	searchable  = `(google|youtube|wikipedia|maps|github|amazon)`
+	level = `(\d{1,3}|half|full|maximum|max|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?: ?%| percent)?`
 )
 
 var (
@@ -73,7 +69,7 @@ type rule struct {
 	build   func(words []string) Command
 }
 
-var rules = []rule{
+var firstRules = []rule{
 	{regexp.MustCompile(`^(?:what(?:'s| is) the time|what time is it|tell me the time)(?: now| right now)?$`), always(Command{Kind: TellTime})},
 	{regexp.MustCompile(`^(?:what(?:'s| is) (?:the date|today's date|the date today)|what day is it|what(?:'s| is) today)$`), always(Command{Kind: TellDate})},
 	{regexp.MustCompile(`^(?:what(?:'s| is) open|which (?:windows|apps) are open|what (?:windows|apps) are open|list (?:the |my )?(?:open )?windows)$`), always(Command{Kind: ListWindows})},
@@ -99,15 +95,10 @@ var rules = []rule{
 	{regexp.MustCompile(`^(?:put|move|snap) (.+?) (?:on|to) (?:the )?(left|right)(?: side| half)?$`), func(words []string) Command {
 		return Command{Kind: Arrange, Target: words[1], Value: words[2]}
 	}},
-	{regexp.MustCompile(`^(?:open (?:up )?|search |go to )(?:on )?` + searchable + ` (?:with|for|(?:and|to) (?:search(?: for)?|play|find|look up)) (.+)$`), func(words []string) Command {
-		return Command{Kind: SearchWeb, Target: words[2], Value: words[1]}
-	}},
-	{regexp.MustCompile(`^(?:search(?: for)?|look up|find|play|show me) (.+) (?:on|in) ` + searchable + `$`), func(words []string) Command {
-		return Command{Kind: SearchWeb, Target: words[1], Value: words[2]}
-	}},
-	{regexp.MustCompile(`^(?:google|look up|search (?:(?:the )?(?:web|internet) |online )?(?:for )?)\s*(.+)$`), search(usualSearch)},
-	{regexp.MustCompile(`^(?:what(?:'s| is|) |how(?:'s| is) |tell me |show me )?(?:the )?((?:current )?(?:weather|temperature|forecast|news)\b.*)$`), search(usualSearch)},
-	{regexp.MustCompile(`^play (.+)$`), search(videoSearch)},
+}
+
+// lastRules take almost any words, so what names a website is looked at before them.
+var lastRules = []rule{
 	{regexp.MustCompile(`^(?:switch to|go to|focus on|focus|bring up|show me|show) (.+)$`), target(SwitchTo)},
 	{regexp.MustCompile(`^(?:change|switch) (?:the |my )?(?:wallpaper|background|desktop background)$`), always(Command{Kind: ChangeWallpaper})},
 	{regexp.MustCompile(`^(?:close|quit|exit) (.+)$`), target(Close)},
@@ -115,8 +106,8 @@ var rules = []rule{
 }
 
 // Understand returns the commands in a sentence, or false unless it knows every part of it for certain.
-func Understand(sentence string) ([]Command, bool) {
-	if command, understood := understandOne(sentence, ThisWindow); understood {
+func (r *Reader) Understand(sentence string) ([]Command, bool) {
+	if command, understood := r.understandOne(sentence, ThisWindow); understood {
 		return []Command{command}, true
 	}
 	parts := joining.Split(tidy(sentence), mostCommands+1)
@@ -125,7 +116,7 @@ func Understand(sentence string) ([]Command, bool) {
 	}
 	all, lastNamed := make([]Command, 0, len(parts)), ThisWindow
 	for _, part := range parts {
-		command, understood := understandOne(part, lastNamed)
+		command, understood := r.understandOne(part, lastNamed)
 		if !understood {
 			return nil, false
 		}
@@ -138,9 +129,9 @@ func Understand(sentence string) ([]Command, bool) {
 }
 
 // understandOne takes what "it" stands for, which is the app or window named just before.
-func understandOne(sentence, it string) (Command, bool) {
+func (r *Reader) understandOne(sentence, it string) (Command, bool) {
 	text := tidy(sentence)
-	for _, rule := range rules {
+	for _, rule := range r.rules {
 		words := rule.wording.FindStringSubmatch(text)
 		if words == nil {
 			continue
@@ -196,10 +187,6 @@ func needsTarget(kind Kind) bool {
 
 func always(command Command) func([]string) Command {
 	return func([]string) Command { return command }
-}
-
-func search(site string) func([]string) Command {
-	return func(words []string) Command { return Command{Kind: SearchWeb, Target: words[1], Value: site} }
 }
 
 func target(kind Kind) func([]string) Command {

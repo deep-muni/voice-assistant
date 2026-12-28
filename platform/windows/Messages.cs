@@ -73,7 +73,8 @@ internal sealed record Press
 
 internal sealed record AppInfo(string Id, string Name);
 
-internal sealed record WindowInfo(long Id, string Title, string App, bool Front, bool Minimised);
+/// <summary>An open window. The kind is terminal, browser, drawing or nothing.</summary>
+internal sealed record WindowInfo(long Id, string Title, string App, string? Kind, bool Front, bool Minimised);
 
 /// <summary>Something in a window. The value is what a field or document holds.</summary>
 internal sealed record ElementInfo(int Number, string Kind, string Name, string Value, string State);

@@ -31,9 +31,6 @@ var (
 	leadsSomewhere = regexp.MustCompile(`[/\\?]`)
 	entering       = regexp.MustCompile(`(?:^|\+)enter$`)
 	lookingUp      = regexp.MustCompile(`(?i)search|address|find|filter|look up|go to|url`)
-
-	browsers    = []string{"chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "arc"}
-	drawingApps = []string{"mspaint", "paintdotnet", "pinta", "krita", "excalidraw", "draw.io"}
 )
 
 // concern is a question to ask first, or nil when nothing can go wrong.
@@ -61,7 +58,7 @@ func (h *Hands) mayTouch(window Window, tool string) error {
 	if h.isPrivate(window) {
 		return errPrivate
 	}
-	if isOneOf(window, terminals) && (tool == "click" || tool == "draw") {
+	if window.Kind == Terminal && (tool == "click" || tool == "draw") {
 		return errClicksInTerminal
 	}
 	return nil
@@ -81,7 +78,7 @@ func (h *Hands) beforeClick(element Element) concern {
 }
 
 func (h *Hands) isWeighty(name string) bool {
-	return weighty.MatchString(name) || saving.MatchString(name) && isOneOf(h.window, browsers)
+	return weighty.MatchString(name) || saving.MatchString(name) && h.window.Kind == Browser
 }
 
 // beforeClickInside asks everywhere but in a picture, because nobody can tell what is at that place.
@@ -95,7 +92,7 @@ func (h *Hands) beforeClickInside(element Element, place []int) concern {
 // beforeTyping treats a new line like the Enter key, because that sends messages and forms.
 func (h *Hands) beforeTyping(element Element, text string) concern {
 	switch {
-	case strings.ContainsAny(text, "\r\n") && isOneOf(h.window, browsers):
+	case strings.ContainsAny(text, "\r\n") && h.window.Kind == Browser:
 		return h.ask("Shall I type that? A new line may send it.", text)
 	// In a dialog, one letter can press a button.
 	case len(text) == 1 && element.Number == 0 && !isWritable(h.focused()):
@@ -111,16 +108,16 @@ func (h *Hands) beforeKeys(keys string) concern {
 		return h.beforeClick(focused)
 	}
 	switch {
-	case keys == "f5" && isOneOf(h.window, browsers):
+	case keys == "f5" && h.window.Kind == Browser:
 		return concern{}
 	// Here it removes a part of a picture or of a text, which can be undone.
-	case keys == "delete" && (isOneOf(h.window, drawingApps) || isWritable(h.focused())):
+	case keys == "delete" && (h.window.Kind == Drawing || isWritable(h.focused())):
 		return concern{}
-	case keys == "ctrl+s" && !isOneOf(h.window, browsers):
+	case keys == "ctrl+s" && h.window.Kind != Browser:
 		return concern{}
 	case harmlessKeys.MatchString(keys):
 		return concern{}
-	case keys == "enter" && (!isOneOf(h.window, browsers) || h.isLookingUp()):
+	case keys == "enter" && (h.window.Kind != Browser || h.isLookingUp()):
 		return concern{}
 	case entering.MatchString(keys):
 		return h.ask("Shall I press Enter? It may send something.", keys)
@@ -154,9 +151,5 @@ func (h *Hands) beforeDrawing(element Element) concern {
 }
 
 func (h *Hands) isPaper(element Element) bool {
-	return isOneOf(h.window, drawingApps) && (element.Kind == "area" || element.Kind == "image" || element.Kind == "document")
-}
-
-func isOneOf(window Window, apps []string) bool {
-	return slices.ContainsFunc(apps, func(app string) bool { return strings.EqualFold(window.App, app) })
+	return h.window.Kind == Drawing && (element.Kind == "area" || element.Kind == "image" || element.Kind == "document")
 }

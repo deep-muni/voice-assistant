@@ -14,8 +14,8 @@ import (
 
 // Website can be opened by its name in the settings. Search is where to look something up; the words go at its end.
 type Website struct {
-	Address string `toml:"address"`
-	Search  string `toml:"search"`
+	Address string
+	Search  string
 }
 
 var spokenAddress = regexp.MustCompile(`^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}$`)

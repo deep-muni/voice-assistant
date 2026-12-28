@@ -29,11 +29,11 @@ const (
 
 // Element is something in a window. It keeps its number as long as it exists.
 type Element struct {
-	Number int    `json:"number"`
-	Kind   string `json:"kind"`
-	Name   string `json:"name"`
-	Value  string `json:"value"`
-	State  string `json:"state"`
+	Number int
+	Kind   string
+	Name   string
+	Value  string
+	State  string
 }
 
 // Screen can look into windows and work with what is there.
@@ -388,7 +388,7 @@ func (h *Hands) typeLine(ctx context.Context, element Element, text, agreed stri
 		return "", err
 	}
 	// The name of a terminal's own window changes with every program, so it can't be found again by its name.
-	if isOneOf(h.window, terminals) {
+	if h.window.Kind == Terminal {
 		element = Element{}
 	}
 	h.line = next

@@ -16,7 +16,7 @@ func helperThat(t *testing.T, script string) *Helper {
 	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+script), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	helper := NewHelper(path)
+	helper := New(path)
 	t.Cleanup(helper.Stop)
 	return helper
 }
@@ -59,7 +59,7 @@ func TestAStuckHelperDoesNotBlockJarvis(t *testing.T) {
 }
 
 func TestAMissingHelperIsReported(t *testing.T) {
-	if err := NewHelper("/nowhere/helper").Start(); err == nil {
+	if err := New("/nowhere/helper").Start(); err == nil {
 		t.Error("a missing helper went unnoticed")
 	}
 }

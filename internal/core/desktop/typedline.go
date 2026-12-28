@@ -31,7 +31,7 @@ var (
 
 // isInTerminal reports whether what is typed there goes to a terminal, also when that is a part of another app.
 func (h *Hands) isInTerminal(element Element) bool {
-	if isOneOf(h.window, terminals) || element.Kind == terminalKind {
+	if h.window.Kind == Terminal || element.Kind == terminalKind {
 		return true
 	}
 	return element.Number == 0 && slices.ContainsFunc(h.elements, isFocusedTerminal)

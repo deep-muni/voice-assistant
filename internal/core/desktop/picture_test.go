@@ -2,10 +2,10 @@ package desktop
 
 import (
 	"bytes"
-	"compress/zlib"
-	"encoding/base64"
 	"encoding/json"
+	"image"
 	"image/color"
+	"image/draw"
 	"image/png"
 	"strings"
 	"testing"
@@ -14,21 +14,14 @@ import (
 )
 
 // allWhite is a picture of 40 by 40 with one text for every 10 rows.
-func allWhite(t *testing.T, texts ...PictureText) Picture {
-	t.Helper()
+func allWhite(texts ...PictureText) Picture {
 	const side = 40
-	var packed bytes.Buffer
-	packing := zlib.NewWriter(&packed)
-	if _, err := packing.Write(bytes.Repeat([]byte{0xFF}, side*side*coloursPerPixel)); err != nil {
-		t.Fatal(err)
-	}
-	if err := packing.Close(); err != nil {
-		t.Fatal(err)
-	}
+	white := image.NewRGBA(image.Rect(0, 0, side, side))
+	draw.Draw(white, white.Bounds(), image.White, image.Point{}, draw.Src)
 	for i := range texts {
-		texts[i].Top, texts[i].Bottom, texts[i].Right = i*10, i*10+10, side
+		texts[i].Place = image.Rect(0, i*10, side, i*10+10)
 	}
-	return Picture{Width: side, Height: side, Pixels: base64.StdEncoding.EncodeToString(packed.Bytes()), Texts: texts}
+	return Picture{Image: white, Texts: texts}
 }
 
 func isHidden(t *testing.T, picture []byte, row int) bool {
@@ -41,7 +34,7 @@ func isHidden(t *testing.T, picture []byte, row int) bool {
 }
 
 func TestSecretsAreBlackInAPicture(t *testing.T) {
-	picture, err := allWhite(t, PictureText{Text: "Milk and eggs"}, PictureText{Text: "DB_PASSWORD=hunter2hunter2"}, PictureText{Text: "anything", IsSecret: true}, PictureText{Text: "4111 1111 1111 1111"}).withoutSecrets()
+	picture, err := allWhite(PictureText{Text: "Milk and eggs"}, PictureText{Text: "DB_PASSWORD=hunter2hunter2"}, PictureText{Text: "anything", IsSecret: true}, PictureText{Text: "4111 1111 1111 1111"}).withoutSecrets()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +46,7 @@ func TestSecretsAreBlackInAPicture(t *testing.T) {
 }
 
 func TestASecretBesideItsLabelIsHiddenToo(t *testing.T) {
-	picture, err := allWhite(t, PictureText{Text: "Password:"}, PictureText{Text: "hunter2hunter2"}, PictureText{Text: "Sign in"}).withoutSecrets()
+	picture, err := allWhite(PictureText{Text: "Password:"}, PictureText{Text: "hunter2hunter2"}, PictureText{Text: "Sign in"}).withoutSecrets()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +57,7 @@ func TestASecretBesideItsLabelIsHiddenToo(t *testing.T) {
 
 func TestADrawingIsShownToTheModel(t *testing.T) {
 	paint := in("mspaint", "Untitled - Paint", Element{Number: 6, Kind: "area", Name: "Canvas"})
-	paint.picture = allWhite(t)
+	paint.picture = allWhite()
 	hands := NewHands(paint, nil, private)
 	try(t, hands, "read_window", `{}`)
 	for tool, arguments := range map[string]string{"draw": `{"number":6,"strokes":[[[10,10],[20,20]]]}`, "see_window": `{}`} {
@@ -77,7 +70,7 @@ func TestADrawingIsShownToTheModel(t *testing.T) {
 
 func TestNoPictureIsTakenWhereSecretsAreLikely(t *testing.T) {
 	for _, window := range []*desk{in("Code", ".env - shop - Visual Studio Code"), in("notepad", "id_rsa - Notepad"), in("chrome", "Key vault - Azure"), in("WindowsTerminal", "zsh")} {
-		window.picture = allWhite(t)
+		window.picture = allWhite()
 		hands := NewHands(window, nil, private)
 		try(t, hands, "read_window", `{}`)
 		result, err := hands.Use(t.Context(), models.Call{Tool: "see_window", Arguments: json.RawMessage(`{}`)}, "")
@@ -87,13 +80,11 @@ func TestNoPictureIsTakenWhereSecretsAreLikely(t *testing.T) {
 	}
 }
 
-func TestADamagedPictureIsNotShown(t *testing.T) {
-	for _, damaged := range []Picture{{}, {Width: 1 << 20, Height: 1 << 20}, {Width: 4, Height: 4, Pixels: "nonsense"}, {Width: 400, Height: 400, Pixels: allWhite(t).Pixels}} {
-		if picture, err := damaged.withoutSecrets(); err == nil || picture != nil {
-			t.Errorf("%dx%d was shown", damaged.Width, damaged.Height)
-		}
+func TestTheModelIsToldWhyItSeesNothing(t *testing.T) {
+	if picture, err := (Picture{}).withoutSecrets(); err == nil || picture != nil {
+		t.Errorf("got %d bytes, %v", len(picture), err)
 	}
 	if !strings.Contains(errSecretPicture.Error(), "no picture") {
-		t.Error("the model is not told why it sees nothing")
+		t.Errorf("it is told %q", errSecretPicture)
 	}
 }

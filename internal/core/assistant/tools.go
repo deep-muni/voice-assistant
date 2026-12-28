@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/deep-muni/voice-assistant/internal/core/commands"
 	"github.com/deep-muni/voice-assistant/internal/core/models"
@@ -29,10 +31,34 @@ const (
 )
 
 // desktopBox offers what can be done on the screen.
-type desktopBox struct{ desktop Doer }
+type desktopBox struct {
+	desktop   Doer
+	abilities map[string]ability
+}
+
+func newDesktopBox(desktop Doer, sites commands.Sites) desktopBox {
+	all := maps.Clone(abilities)
+	if len(sites.All) > 0 {
+		all["search_web"] = searchWeb(sites)
+	}
+	return desktopBox{desktop: desktop, abilities: all}
+}
+
+func searchWeb(sites commands.Sites) ability {
+	var hints []string
+	for _, site := range sites.All {
+		if site.About != "" {
+			hints = append(hints, site.Name+" "+site.About)
+		}
+	}
+	if sites.Usual != "" {
+		hints = append(hints, sites.Usual+" for everything else")
+	}
+	return ability{commands.SearchWeb, "Show search results in the browser. Use it for anything current, such as weather, news or prices.", "query", "What to search for", "site", strings.Join(hints, ", "), sites.Names()}
+}
 
 func (b desktopBox) Use(ctx context.Context, call models.Call, agreed string) (tools.Result, error) {
-	command, err := commandFor(call)
+	command, err := b.commandFor(call)
 	if err != nil {
 		return tools.Result{}, err
 	}
@@ -47,7 +73,6 @@ var abilities = map[string]ability{
 	"close_window":     {commands.Close, "Close an open window or app. It asks by itself when something is not saved.", "name", theName, "", "", nil},
 	"switch_to":        {commands.SwitchTo, "Bring a window that is already open to the front.", "name", theName, "", "", nil},
 	"arrange_window":   {commands.Arrange, "Move or resize one open window.", "name", theName, "place", "", []string{"left", "right", "maximise", "minimise"}},
-	"search_web":       {commands.SearchWeb, "Show search results in the browser. Use it for anything current, such as weather, news or prices.", "query", "What to search for", "site", "youtube for videos and music, maps only for places, google for everything else", []string{"google", "youtube", "maps", "wikipedia"}},
 	"change_wallpaper": {commands.ChangeWallpaper, "Put another picture behind the windows.", "", "", "", "", nil},
 	"switch_desktop":   {commands.SwitchDesktop, "Go to the virtual desktop beside this one.", "", "", "direction", "", []string{"next", "previous"}},
 	"go_to_desktop":    {commands.SwitchDesktop, "Go to a virtual desktop, also called a workspace, by its number.", "", "", "number", "", []string{"1", "2", "3", "4", "5", "6", "7", "8", "9"}},
@@ -55,15 +80,15 @@ var abilities = map[string]ability{
 	"change_volume":    {commands.ChangeVolume, "Make the sound a step louder or quieter, or mute it.", "", "", "change", "", []string{"up", "down", "mute", "unmute"}},
 }
 
-func (desktopBox) Offers() []models.Tool {
-	names := make([]string, 0, len(abilities))
-	for name := range abilities {
+func (b desktopBox) Offers() []models.Tool {
+	names := make([]string, 0, len(b.abilities))
+	for name := range b.abilities {
 		names = append(names, name)
 	}
 	slices.Sort(names)
 	offered := make([]models.Tool, len(names))
 	for i, name := range names {
-		offered[i] = models.Tool{Name: name, Description: abilities[name].description, Parameters: abilities[name].schema()}
+		offered[i] = models.Tool{Name: name, Description: b.abilities[name].description, Parameters: b.abilities[name].schema()}
 	}
 	return offered
 }
@@ -89,8 +114,8 @@ func (a ability) schema() map[string]any {
 }
 
 // commandFor checks what the model asked for, because a model can make things up.
-func commandFor(call models.Call) (commands.Command, error) {
-	ability, known := abilities[call.Tool]
+func (b desktopBox) commandFor(call models.Call) (commands.Command, error) {
+	ability, known := b.abilities[call.Tool]
 	if !known {
 		return commands.Command{}, fmt.Errorf("%w: a tool called %q", tools.ErrMadeUp, call.Tool)
 	}

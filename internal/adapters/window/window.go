@@ -20,17 +20,10 @@ const (
 	longestRequest = 1000
 )
 
-// Press is something the user did in the window.
-type Press struct {
-	Did  string `json:"did"`
-	ID   string `json:"id"`
-	Text string `json:"text"`
-}
-
 // Window is a separate small program: it gets each state as a line of JSON and answers with what the user pressed.
 type Window struct {
 	command *exec.Cmd
-	presses chan Press
+	presses chan screen.Press
 
 	mu    sync.Mutex
 	input io.WriteCloser
@@ -54,7 +47,7 @@ func openWindow(wait time.Duration, command ...string) (*Window, error) {
 	if err := started.Start(); err != nil {
 		return nil, fmt.Errorf("start the window: %w", err)
 	}
-	window := &Window{command: started, input: input, presses: make(chan Press)}
+	window := &Window{command: started, input: input, presses: make(chan screen.Press)}
 	ready := make(chan error, 1)
 	go window.read(output, ready)
 	select {
@@ -70,9 +63,9 @@ func openWindow(wait time.Duration, command ...string) (*Window, error) {
 }
 
 // Presses closes when the window does.
-func (w *Window) Presses() <-chan Press { return w.presses }
+func (w *Window) Presses() <-chan screen.Press { return w.presses }
 
-func (w *Window) Show(state screen.State) { w.send(state) }
+func (w *Window) Show(state screen.State) { w.send(drawn(state)) }
 
 // Hear makes the orb move with a sound, from 0 for silence to 1.
 func (w *Window) Hear(level float64) {
@@ -129,13 +122,13 @@ func (w *Window) read(output io.Reader, ready chan<- error) {
 	_ = w.command.Wait()
 }
 
-func understand(line []byte) (Press, error) {
-	var press Press
+func understand(line []byte) (screen.Press, error) {
+	var press press
 	if err := json.Unmarshal(line, &press); err != nil {
-		return Press{}, err
+		return screen.Press{}, err
 	}
 	if len(press.Text) > longestRequest {
-		return Press{}, errors.New("the request is too long")
+		return screen.Press{}, errors.New("the request is too long")
 	}
-	return press, nil
+	return screen.Press(press), nil
 }

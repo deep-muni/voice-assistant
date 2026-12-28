@@ -9,7 +9,6 @@ import (
 
 	"github.com/deep-muni/voice-assistant/internal/adapters/claudecode"
 	"github.com/deep-muni/voice-assistant/internal/adapters/mcpserver"
-	"github.com/deep-muni/voice-assistant/internal/adapters/platform"
 	"github.com/deep-muni/voice-assistant/internal/adapters/programs"
 	"github.com/deep-muni/voice-assistant/internal/core/desktop"
 	"github.com/deep-muni/voice-assistant/internal/core/tools"
@@ -27,8 +26,9 @@ type toolkit struct {
 	showInTerminal func(commandLine []string) error
 }
 
-func openToolkit(settings settings, screen desktop.Screen) (*toolkit, error) {
-	kit := &toolkit{background: tools.NewBackground(platform.ShowInTerminal), hands: desktop.NewHands(screen, settings.Nicknames, settings.Tools.NeverLookInto), allowed: settings.Tools, showInTerminal: platform.ShowInTerminal}
+// openToolkit takes no hands where the screen can't be used.
+func openToolkit(settings settings, hands *desktop.Hands, showInTerminal func(commandLine []string) error) (*toolkit, error) {
+	kit := &toolkit{background: tools.NewBackground(showInTerminal), hands: hands, allowed: settings.Tools, showInTerminal: showInTerminal}
 	for _, name := range slices.Sorted(maps.Keys(settings.Programs)) {
 		program, err := programs.NewCLI(name, settings.Programs[name])
 		if err != nil {
@@ -49,7 +49,7 @@ func openToolkit(settings settings, screen desktop.Screen) (*toolkit, error) {
 
 func (k *toolkit) boxes() []tools.Box {
 	var boxes []tools.Box
-	if k.allowed.Hands {
+	if k.hands != nil {
 		boxes = append(boxes, k.hands)
 	}
 	for _, program := range k.programs {

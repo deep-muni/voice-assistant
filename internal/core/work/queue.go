@@ -25,18 +25,18 @@ const (
 var ErrStopped = errors.New("stopped by the user")
 
 type Item struct {
-	ID     string `json:"id"`
-	Status Status `json:"status"`
-	Title  string `json:"title"`
-	Detail string `json:"detail"`
-	Ask    *Ask   `json:"ask,omitempty"`
+	ID     string
+	Status Status
+	Title  string
+	Detail string
+	Ask    *Ask
 }
 
 // Ask is a question to the user. Exactly is what will happen after a yes, and Yes is the text of that button.
 type Ask struct {
-	Question string `json:"question"`
-	Exactly  string `json:"exactly"`
-	Yes      string `json:"yes"`
+	Question string
+	Exactly  string
+	Yes      string
 }
 
 // Since describes when work began.
