@@ -9,22 +9,23 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/deep-muni/voice-assistant/internal/desktop"
-	"github.com/deep-muni/voice-assistant/internal/models"
-	"github.com/deep-muni/voice-assistant/internal/tools"
+	"github.com/deep-muni/voice-assistant/internal/adapters/llm"
+	"github.com/deep-muni/voice-assistant/internal/adapters/mcpserver"
+	"github.com/deep-muni/voice-assistant/internal/adapters/programs"
+	"github.com/deep-muni/voice-assistant/internal/core/desktop"
 )
 
 type settings struct {
 	CallsYou  string                     `toml:"calls_you"`
-	Models    map[string]models.Setting  `toml:"models"`
+	Models    map[string]llm.Setting     `toml:"models"`
 	Jobs      jobs                       `toml:"jobs"`
 	Nicknames map[string]string          `toml:"nicknames"`
 	Websites  map[string]desktop.Website `toml:"websites"`
 	Windows   windows                    `toml:"windows"`
 	Tools     toolSettings               `toml:"tools"`
 	// Programs are command-line programs that Jarvis may use.
-	Programs map[string]tools.CLISetting    `toml:"programs"`
-	MCP      map[string]tools.ServerSetting `toml:"mcp"`
+	Programs map[string]programs.CLISetting     `toml:"programs"`
+	MCP      map[string]mcpserver.ServerSetting `toml:"mcp"`
 	// Notes are facts about the user's world for the AI model.
 	Notes string        `toml:"notes"`
 	Voice voiceSettings `toml:"voice"`

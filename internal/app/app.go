@@ -14,9 +14,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/deep-muni/voice-assistant/internal/assistant"
-	"github.com/deep-muni/voice-assistant/internal/desktop"
-	"github.com/deep-muni/voice-assistant/internal/models"
+	"github.com/deep-muni/voice-assistant/internal/adapters/helper"
+	"github.com/deep-muni/voice-assistant/internal/adapters/llm"
+	"github.com/deep-muni/voice-assistant/internal/adapters/platform"
+	"github.com/deep-muni/voice-assistant/internal/core/assistant"
+	"github.com/deep-muni/voice-assistant/internal/core/desktop"
 )
 
 const windowsPart = "desktop/jarvis-desktop.dll"
@@ -79,15 +81,15 @@ func parse(arguments []string, folder string) (options, error) {
 }
 
 func serve(ctx context.Context, settings settings, folder string, chosen options) error {
-	model, err := models.Choose(settings.Models, settings.Jobs.Conversation)
+	model, err := llm.Choose(settings.Models, settings.Jobs.Conversation)
 	if err != nil {
 		return err
 	}
-	command, err := desktop.WindowsCommand(ctx, settings.Windows.Dotnet, filepath.Join(folder, windowsPart))
+	command, err := platform.WindowsCommand(ctx, settings.Windows.Dotnet, filepath.Join(folder, windowsPart))
 	if err != nil {
 		return err
 	}
-	helper := desktop.NewHelper(command...)
+	helper := helper.NewHelper(command...)
 	if err := helper.Start(); err != nil {
 		return err
 	}

@@ -7,12 +7,13 @@ import (
 	"slices"
 	"time"
 
-	"github.com/deep-muni/voice-assistant/internal/models"
+	"github.com/deep-muni/voice-assistant/internal/adapters/llm"
+	"github.com/deep-muni/voice-assistant/internal/core/models"
 )
 
 // timeModels lets the user compare the AI models in the settings.
 func timeModels(ctx context.Context, settings settings) error {
-	chosen, err := models.Choose(settings.Models, slices.Sorted(maps.Keys(settings.Models)))
+	chosen, err := llm.Choose(settings.Models, slices.Sorted(maps.Keys(settings.Models)))
 	if err != nil {
 		return err
 	}

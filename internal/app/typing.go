@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/deep-muni/voice-assistant/internal/assistant"
+	"github.com/deep-muni/voice-assistant/internal/core/assistant"
 )
 
 func converseTyping(ctx context.Context, jarvis *assistant.Assistant) error {

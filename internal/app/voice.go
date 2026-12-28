@@ -8,13 +8,14 @@ import (
 	"slices"
 	"time"
 
-	"github.com/deep-muni/voice-assistant/internal/assistant"
-	"github.com/deep-muni/voice-assistant/internal/desktop"
-	"github.com/deep-muni/voice-assistant/internal/screen"
-	"github.com/deep-muni/voice-assistant/internal/sound"
-	"github.com/deep-muni/voice-assistant/internal/speech"
-	"github.com/deep-muni/voice-assistant/internal/tools"
-	"github.com/deep-muni/voice-assistant/internal/voice"
+	"github.com/deep-muni/voice-assistant/internal/adapters/helper"
+	"github.com/deep-muni/voice-assistant/internal/adapters/sound"
+	"github.com/deep-muni/voice-assistant/internal/adapters/speech"
+	"github.com/deep-muni/voice-assistant/internal/adapters/window"
+	"github.com/deep-muni/voice-assistant/internal/core/assistant"
+	"github.com/deep-muni/voice-assistant/internal/core/desktop"
+	"github.com/deep-muni/voice-assistant/internal/core/tools"
+	"github.com/deep-muni/voice-assistant/internal/core/voice"
 )
 
 const (
@@ -26,7 +27,7 @@ const (
 	onlineVoiceProgram = "jarvis.audio.online_voice_server"
 )
 
-func converseAloud(ctx context.Context, settings voiceSettings, callsYou string, folder string, helper *desktop.Helper, jarvis *assistant.Assistant, jobs *tools.Background, windowCommand []string) error {
+func converseAloud(ctx context.Context, settings voiceSettings, callsYou string, folder string, helper *helper.Helper, jarvis *assistant.Assistant, jobs *tools.Background, windowCommand []string) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	ears, reader, closeSpeech, err := openSpeech(settings, folder)
@@ -36,7 +37,7 @@ func converseAloud(ctx context.Context, settings voiceSettings, callsYou string,
 	defer closeSpeech()
 
 	// Without its window nobody could see that Jarvis listens, so it never listens without one.
-	window, err := screen.OpenWindow(windowCommand...)
+	window, err := window.OpenWindow(windowCommand...)
 	if err != nil {
 		return err
 	}
@@ -136,7 +137,7 @@ func (e movingEars) Hear(chunk []float32) (string, bool) {
 
 // speakers read the words in what this computer plays with the same ears that listen to the user, so both are misheard alike.
 type speakers struct {
-	helper *desktop.Helper
+	helper *helper.Helper
 	ears   *speech.Ears
 }
 

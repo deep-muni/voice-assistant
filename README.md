@@ -102,31 +102,31 @@ It usually replies in 2 to 3 seconds, and the first time later. It is a small mo
 - **Words on the screen**: the orb tells by its colour what goes on. Words appear when Jarvis needs your yes or when you typed; `show_words = true` shows them always.
 - **Log**: `build/jarvis/jarvis.log` holds what you asked, what Jarvis answered, how long it took, and every failure or crash. It stays on this computer, and only you can read it. When Jarvis starts and it is over 5 MB, a new one begins and one old one is kept. Set `log_words = false` in `jarvis.toml` to leave the words out. To follow it: `tail -f build/jarvis/jarvis.log`.
 - **No exe is added to Windows**: Microsoft's own `dotnet` runs a small package from this folder. WebView2 keeps its files in `%LOCALAPPDATA%\VoiceAssistant`.
-- **Not yet**: clicking and typing in apps, handing work to Claude Code.
 
 ### How it is built
 
-Go decides everything. The part for Windows only does what Go asks, one line of JSON at a time. Dependencies point inward: `app` knows everything, and nothing knows `app`.
+Jarvis is built as ports and adapters (hexagonal architecture). The core decides everything, and says in its own words what it needs from the world: these are the ports. An adapter connects one thing in the world to such a port, so each can be replaced or added by itself. `internal/architecture_test.go` fails as soon as a part uses something it should not know.
 
-| Part | Holds |
+| Core (`internal/core`) | Decides | Its ports |
+|---|---|---|
+| `commands` | What an everyday request means, by its wording alone | |
+| `assistant` | Plain commands first, then the AI model, one step at a time | `Doer` |
+| `models` | What an AI model is asked and answers | `Model` |
+| `tools` | What needs a yes, what only reads, what is hidden, and what goes on in the background | `Box`, `Job` |
+| `desktop` | How apps and windows are found and used, and what needs a yes there | `System`, `Screen` |
+| `voice` | The spoken conversation: its name, follow-ups, calls | `Ears`, `Mouth`, `Speakers` |
+| `screen`, `work`, `consent` | What the window shows, the work list, and a yes from a no | |
+
+| Adapter (`internal/adapters`) | Connects |
 |---|---|
-| `cmd/jarvis` | The command |
-| `internal/app` | Puts it all together, with the settings from `jarvis.toml` |
-| `internal/commands` | Requests understood by their wording alone, without AI |
-| `internal/assistant` | Plain commands first, then the AI model, one step at a time |
-| `internal/work` | The work list, done one at a time |
-| `internal/voice` | The spoken conversation: its name, follow-ups, calls |
-| `internal/screen` | What the window shows, and what was pressed in it |
-| `internal/speech`, `internal/sound` | Speech models; microphone and speakers |
-| `internal/models` | AI models, replaceable in the settings |
-| `internal/tools` | What Jarvis can use besides the screen: programs described in the settings, commands, Claude Code, MCP servers, and everything that goes on in the background |
-| `internal/consent` | Knows a yes from a no |
-| `internal/desktop` | Finding apps and windows, and talking to the system's helper |
-| `platform/windows` | The Windows part, in C#: the helper and the window |
-| `jarvis/audio/online_voice_server.py` | Reaches the online voice, shared with the Python version |
-| `ui` | The page in the window; `ui/preview.html` shows every state through a local web server |
+| `llm` | AI models, replaceable in the settings |
+| `programs`, `claudecode`, `mcpserver` | Commands and programs described in the settings, Claude Code, MCP servers |
+| `helper`, `window` | The desktop helper and the window, one line of JSON at a time |
+| `speech`, `sound` | Speech models; microphone and speakers |
+| `platform` | What differs between operating systems |
+| `process` | Runs programs, for the other adapters |
 
-**To add an ability**, add it to `internal/commands` (its wording), `internal/desktop` (the rule) and `platform/windows/Actions.cs` (the action), and to `internal/assistant/tools.go` if an AI model may use it too.
+`internal/app` puts it all together with the settings from `jarvis.toml`. `platform/windows` holds the helper and the window for Windows, in C#, and `ui` the page in the window (`ui/preview.html` shows every state through a local web server). `jarvis/audio/online_voice_server.py` reaches the online voice and is shared with the Python version.
 
 ## Check
 

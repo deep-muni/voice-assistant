@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/deep-muni/voice-assistant/internal/models"
+	"github.com/deep-muni/voice-assistant/internal/adapters/llm"
 )
 
 func TestTheSettingsThatComeWithJarvisWork(t *testing.T) {
@@ -14,7 +14,7 @@ func TestTheSettingsThatComeWithJarvisWork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := models.Choose(read.Models, read.Jobs.Conversation); err != nil {
+	if _, err := llm.Choose(read.Models, read.Jobs.Conversation); err != nil {
 		t.Error(err)
 	}
 }

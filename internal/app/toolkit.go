@@ -7,37 +7,43 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/deep-muni/voice-assistant/internal/desktop"
-	"github.com/deep-muni/voice-assistant/internal/tools"
+	"github.com/deep-muni/voice-assistant/internal/adapters/claudecode"
+	"github.com/deep-muni/voice-assistant/internal/adapters/mcpserver"
+	"github.com/deep-muni/voice-assistant/internal/adapters/platform"
+	"github.com/deep-muni/voice-assistant/internal/adapters/programs"
+	"github.com/deep-muni/voice-assistant/internal/core/desktop"
+	"github.com/deep-muni/voice-assistant/internal/core/tools"
 )
 
 // toolkit is what Jarvis can use besides the screen.
 type toolkit struct {
 	background *tools.Background
-	programs   []*tools.CLI
-	servers    []*tools.Server
+	programs   []*programs.CLI
+	servers    []*mcpserver.Server
 	hands      *desktop.Hands
-	claudeCode *tools.ClaudeCode
+	claudeCode *claudecode.ClaudeCode
 	allowed    toolSettings
+	// showInTerminal opens a terminal with a command line in it.
+	showInTerminal func(commandLine []string) error
 }
 
 func openToolkit(settings settings, screen desktop.Screen) (*toolkit, error) {
-	kit := &toolkit{background: tools.NewBackground(desktop.ShowInTerminal), hands: desktop.NewHands(screen, settings.Nicknames, settings.Tools.NeverLookInto), allowed: settings.Tools}
+	kit := &toolkit{background: tools.NewBackground(platform.ShowInTerminal), hands: desktop.NewHands(screen, settings.Nicknames, settings.Tools.NeverLookInto), allowed: settings.Tools, showInTerminal: platform.ShowInTerminal}
 	for _, name := range slices.Sorted(maps.Keys(settings.Programs)) {
-		program, err := tools.NewCLI(name, settings.Programs[name])
+		program, err := programs.NewCLI(name, settings.Programs[name])
 		if err != nil {
 			return nil, err
 		}
 		kit.programs = append(kit.programs, program)
 	}
 	for _, name := range slices.Sorted(maps.Keys(settings.MCP)) {
-		server, err := tools.NewServer(name, settings.MCP[name])
+		server, err := mcpserver.NewServer(name, settings.MCP[name])
 		if err != nil {
 			return nil, err
 		}
 		kit.servers = append(kit.servers, server)
 	}
-	kit.claudeCode = tools.NewClaudeCode(kit.background)
+	kit.claudeCode = claudecode.NewClaudeCode(kit.background)
 	return kit, nil
 }
 
@@ -50,7 +56,7 @@ func (k *toolkit) boxes() []tools.Box {
 		boxes = append(boxes, program)
 	}
 	if k.allowed.Commands {
-		boxes = append(boxes, tools.NewShell(k.background))
+		boxes = append(boxes, programs.NewShell(k.background, k.showInTerminal))
 	}
 	if k.allowed.ClaudeCode {
 		boxes = append(boxes, k.claudeCode)
