@@ -1,14 +1,25 @@
 #!/bin/sh
-# Everything that has to pass before a commit.
+# Everything that has to pass before a commit. Parts that don't need each other run at the same time.
 set -e
 cd "$(dirname "$(dirname "$(readlink -f "$0")")")"
-test -z "$(gofmt -l cmd internal)"
-go vet ./...
-go tool staticcheck ./...
-go test -race ./...
-node --test 'ui/*.test.js'
-bin=.venv/bin
-$bin/ruff check jarvis tests checks
-$bin/mypy
-$bin/coverage run -m unittest discover tests
-$bin/coverage report --fail-under=70
+said=$(mktemp -d)
+trap 'rm -rf "$said"' EXIT
+
+formatting() { test -z "$(gofmt -l cmd internal)" || { gofmt -l cmd internal; return 1; }; }
+suspicious() { go vet ./... && go tool staticcheck ./...; }
+tests() { go test -race ./...; }
+page() { node --test 'ui/*.test.js'; }
+old_version() {
+  bin=.venv/bin
+  $bin/ruff check jarvis tests checks && $bin/mypy && $bin/coverage run -m unittest discover tests && $bin/coverage report --fail-under=70
+}
+
+parts='formatting suspicious tests page old_version'
+for part in $parts; do
+  ($part > "$said/$part" 2>&1 && touch "$said/$part.passed") &
+done
+wait
+for part in $parts; do
+  if [ -e "$said/$part.passed" ]; then echo "$part: passed"; else cat "$said/$part"; echo "$part: FAILED"; failed=yes; fi
+done
+test -z "$failed"
