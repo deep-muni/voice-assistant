@@ -11,6 +11,8 @@ namespace Jarvis.Desktop;
 internal sealed class JarvisWindow
 {
     private static readonly Uri Address = new("https://jarvis.example/");
+    private static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VoiceAssistant");
+    private static readonly string PlaceFile = Path.Combine(Folder, "place.json");
     private readonly Frame frame = new();
     private readonly TextWriter output;
 
@@ -28,6 +30,7 @@ internal sealed class JarvisWindow
     private void Show(TextReader input)
     {
         SynchronizationContext.SetSynchronizationContext(frame.Thread);
+        frame.Closing += () => Tell(new Press { Did = "close" });
         _ = Fill(input);
         frame.RunUntilClosed();
     }
@@ -38,6 +41,7 @@ internal sealed class JarvisWindow
         {
             var page = await Open();
             page.WebMessageReceived += (_, message) => Hear(message);
+            frame.Placed += spot => page.PostWebMessageAsJson(JsonSerializer.Serialize(new Opening(spot.OpensRight, spot.OpensUp, spot.Room), Messages.Default.Opening));
             page.ProcessFailed += (_, _) => frame.Close();
             page.Navigate(Address.AbsoluteUri);
             _ = Task.Run(() => Pass(input, page));
@@ -51,13 +55,13 @@ internal sealed class JarvisWindow
 
     private async Task<CoreWebView2> Open()
     {
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VoiceAssistant");
         CoreWebView2Environment.SetLoaderDllFolderPath(Path.Combine(AppContext.BaseDirectory, "runtimes", $"win-{RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant()}", "native"));
-        var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: folder);
+        var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: Folder);
         var options = environment.CreateCoreWebView2ControllerOptions();
         options.IsInPrivateModeEnabled = true;
         var controller = await environment.CreateCoreWebView2ControllerAsync(frame.Handle, options);
         controller.DefaultBackgroundColor = System.Drawing.Color.Transparent;
+        frame.Chosen = LastPlace();
         frame.Holds(controller);
 
         var page = controller.CoreWebView2;
@@ -97,12 +101,60 @@ internal sealed class JarvisWindow
         {
             return;
         }
-        if (press.Did == "size")
+        switch (press.Did)
         {
-            frame.Resize(press.Width, press.Height);
+            case "size":
+                frame.Resize(press.Width, press.Height);
+                break;
+            case "grab":
+                frame.Grab();
+                break;
+            case "drag":
+                frame.Drag();
+                break;
+            case "drop":
+                KeepPlace();
+                break;
+            case "nudge":
+                frame.Nudge(press.Right, press.Down);
+                KeepPlace();
+                break;
+            case "ready":
+                frame.Place();
+                Tell(press);
+                break;
+            default:
+                Tell(press);
+                break;
+        }
+    }
+
+    private static Point? LastPlace()
+    {
+        try
+        {
+            return JsonSerializer.Deserialize(File.ReadAllText(PlaceFile), Messages.Default.Point);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    private void KeepPlace()
+    {
+        if (frame.Chosen is not { } place)
+        {
             return;
         }
-        Tell(press);
+        try
+        {
+            File.WriteAllText(PlaceFile, JsonSerializer.Serialize(place, Messages.Default.Point));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // The orb stays where it is now; only the next start will not know about it.
+        }
     }
 
     private void Tell(Press press) => output.WriteLine(JsonSerializer.Serialize(press, Messages.Default.Press));

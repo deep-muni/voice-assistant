@@ -15,6 +15,7 @@ const (
 	Idle      Mode = "idle"
 	Listening Mode = "listening"
 	Working   Mode = "working"
+	Speaking  Mode = "speaking"
 	Succeeded Mode = "done"
 	Failed    Mode = "problem"
 
@@ -38,6 +39,7 @@ type Board struct {
 	attention voice.Attention
 	items     []work.Item
 	result    result
+	saying    string
 	listOpen  bool
 }
 
@@ -52,6 +54,16 @@ func NewBoard(show func(State)) *Board { return &Board{show: show, items: []work
 func (b *Board) Attention(now voice.Attention) { b.change(func() { b.attention = now }) }
 func (b *Board) Work(items []work.Item)        { b.change(func() { b.items = items }) }
 func (b *Board) ToggleList()                   { b.change(func() { b.listOpen = !b.listOpen }) }
+
+// Says shows what Jarvis is saying, until it is told that nothing is said any more.
+func (b *Board) Says(text string) {
+	b.change(func() {
+		b.saying = text
+		if text == "" {
+			b.result = result{}
+		}
+	})
+}
 
 // Result shows for a moment how the latest request went.
 func (b *Board) Result(text string, worked bool) {
@@ -77,6 +89,9 @@ func (b *Board) state() State {
 
 // headline is the most important thing going on.
 func (b *Board) headline() (Mode, string) {
+	if b.saying != "" {
+		return Speaking, b.saying
+	}
 	for _, item := range b.items {
 		if item.Status == work.Doing {
 			return Working, item.Title

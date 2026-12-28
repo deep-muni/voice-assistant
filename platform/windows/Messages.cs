@@ -33,6 +33,10 @@ internal sealed record Press
     public int Width { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int Height { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Right { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Down { get; init; }
 }
 
 internal sealed record AppInfo(string Id, string Name);
@@ -41,8 +45,13 @@ internal sealed record WindowInfo(long Id, string Title, string App, bool Front,
 
 internal sealed class DesktopException(string message) : Exception(message);
 
+/// <summary>Tells the page to which side of the orb it opens, and how much room is there.</summary>
+internal sealed record Opening(bool Right, bool Up, int Room);
+
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(Request))]
 [JsonSerializable(typeof(Reply))]
 [JsonSerializable(typeof(Press))]
+[JsonSerializable(typeof(Opening))]
+[JsonSerializable(typeof(Point))]
 internal sealed partial class Messages : JsonSerializerContext;

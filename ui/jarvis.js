@@ -11,12 +11,17 @@ const shapes = {
 
 const labels = {
   listening: 'Listening',
-  working: 'Working on it',
+  working: 'Thinking',
+  speaking: 'Speaking',
   asking: 'Waiting for your yes',
   done: 'Jarvis',
   problem: "That didn't work",
 }
 const staysWideAfterLeaving = 700
+const dragStarts = 5
+const keyStep = 24
+const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
+const roomAroundPanel = 70
 
 function shape(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
@@ -45,15 +50,17 @@ function iconButton(testId, name, icon, onclick) {
 }
 
 /**
- * Puts Jarvis into `root` and returns { show(state), hear(level from 0 to 1) }. A state is
+ * Puts Jarvis into `root` and returns { show(state), hear(level from 0 to 1), place({ right, up, room }) }. Place says
+ * to which side of the orb the bar opens, whether the list opens above it, and how much room there is. A state is
  * { mode, text, step, paused, listOpen, work: [{ id, title, detail, status, steps, ask }] }.
- * `does` is told what the user chose: ask, listen, stop, answer, cancel, toggleList. It is also told when Jarvis
- * becomes only the orb and when it opens up again: compact(true or false).
+ * `does` is told what the user chose: ask, listen, stop, answer, cancel, toggleList, close. It is also told when Jarvis
+ * becomes only the orb and when it opens up again: compact(true or false). To move the orb: drag('grab', 'drag' or 'drop',
+ * event) and nudge(right, down).
  */
 export function mount(root, does) {
   const canvas = make('canvas', { width: 128, height: 128, 'aria-hidden': 'true' })
   const panel = make('div', { class: 'panel' })
-  const talk = make('button', { type: 'button', class: 'orb', 'data-testid': 'orb', 'aria-label': 'Talk to Jarvis', onclick: does.listen }, canvas)
+  const talk = make('button', { type: 'button', class: 'orb', 'data-testid': 'orb', 'aria-label': 'Talk to Jarvis', title: 'Press to talk. Drag, or use the arrow keys, to move.' }, canvas)
   const label = make('span', { class: 'label' })
   const text = make('span', { class: 'text' })
   const caption = make('p', { class: 'caption', role: 'status' }, label, text)
@@ -61,11 +68,15 @@ export function mount(root, does) {
   const form = make('form', { class: 'ask' }, field)
   const stop = iconButton('stop', 'Stop', 'stop', does.stop)
   const count = make('button', { type: 'button', class: 'count', 'data-testid': 'work-list-toggle', 'aria-controls': 'work-list', onclick: does.toggleList })
-  const bar = make('div', { class: 'bar' }, talk, make('div', { class: 'middle' }, form, caption), stop, count)
+  const close = iconButton('close', 'Close Jarvis', 'remove', does.close)
+  close.classList.add('close')
+  const bar = make('div', { class: 'bar' }, talk, make('div', { class: 'middle' }, form, caption), stop, count, close)
   const light = orb(canvas)
   let current
   let near = false
   let leaving
+  let held
+  let moving = false
 
   form.addEventListener('submit', (event) => {
     event.preventDefault()
@@ -77,7 +88,8 @@ export function mount(root, does) {
   root.append(panel, bar)
 
   function fit() {
-    const compact = current.mode === 'idle' && !current.listOpen && !near && !root.contains(document.activeElement)
+    const inUse = near || (document.hasFocus() && root.contains(document.activeElement))
+    const compact = moving || (current.mode === 'idle' && !current.listOpen && !inUse)
     if (root.dataset.compact === String(compact)) return
     root.dataset.compact = String(compact)
     does.compact(compact)
@@ -87,6 +99,48 @@ export function mount(root, does) {
   root.addEventListener('pointerleave', () => { leaving = setTimeout(() => { near = false; fit() }, staysWideAfterLeaving) })
   root.addEventListener('focusin', () => fit())
   root.addEventListener('focusout', () => setTimeout(fit))
+
+  function moves(isMoving) {
+    moving = isMoving
+    root.dataset.moving = String(isMoving)
+    fit()
+  }
+
+  talk.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return
+    held = { x: event.clientX, y: event.clientY }
+    talk.setPointerCapture(event.pointerId)
+  })
+  talk.addEventListener('pointermove', (event) => {
+    if (!held) return
+    if (!moving) {
+      if (Math.hypot(event.clientX - held.x, event.clientY - held.y) < dragStarts) return
+      does.drag('grab', event)
+      moves(true)
+    }
+    does.drag('drag', event)
+  })
+  // A press that moved the orb is not a press to talk.
+  talk.addEventListener('lostpointercapture', (event) => {
+    held = undefined
+    if (!moving) return
+    does.drag('drop', event)
+    talk.blur()
+    setTimeout(() => moves(false))
+  })
+  talk.addEventListener('click', () => { if (!moving) does.listen() })
+  talk.addEventListener('keydown', (event) => {
+    const arrow = arrows[event.key]
+    if (!arrow) return
+    event.preventDefault()
+    does.nudge(arrow[0] * keyStep, arrow[1] * keyStep)
+  })
+
+  function place({ right, up, room }) {
+    root.dataset.opens = right ? 'right' : 'left'
+    root.dataset.panel = up ? 'above' : 'below'
+    root.style.setProperty('--room', `${room - roomAroundPanel}px`)
+  }
 
   function show(state) {
     const focused = document.activeElement?.dataset?.testid
@@ -100,7 +154,7 @@ export function mount(root, does) {
     field.placeholder = state.paused ? 'Not listening during your call. Type here' : 'Say “Hey Jarvis” or type'
     label.textContent = state.step ?? labels[state.mode] ?? ''
     text.textContent = idle ? '' : state.text
-    stop.hidden = !['listening', 'working', 'asking'].includes(state.mode)
+    stop.hidden = !['listening', 'working', 'speaking', 'asking'].includes(state.mode)
     count.replaceChildren(String(waiting))
     count.classList.toggle('none', waiting === 0)
     count.setAttribute('aria-expanded', String(state.listOpen))
@@ -110,7 +164,7 @@ export function mount(root, does) {
     if (focused) root.querySelector(`[data-testid="${CSS.escape(focused)}"]`)?.focus()
     fit()
   }
-  return { show, hear: light.hear }
+  return { show, hear: light.hear, place }
 }
 
 const asks = (work, does) => work.filter((item) => item.status === 'needs-you').slice(0, 1).map((item) => approval(item, does))

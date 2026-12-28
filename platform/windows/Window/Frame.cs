@@ -6,23 +6,25 @@ using Microsoft.Web.WebView2.Core;
 namespace Jarvis.Desktop;
 
 /// <summary>
-/// A see-through window without a border, at the bottom of the main screen and above the other windows. It is not in the
-/// taskbar and does not take the keyboard until the user clicks it.
+/// A see-through window without a border, above the other windows. It is not in the taskbar and does not take the keyboard
+/// until the user clicks it.
 /// </summary>
 internal sealed unsafe partial class Frame
 {
-    private const int AboveTaskbar = 8, NormalDpi = 96;
+    private const int NormalDpi = 96;
     private const string Name = "Jarvis";
     private const uint Topmost = 0x8, ToolWindow = 0x80, Popup = 0x80000000;
     private const int ShowWithoutActivating = 4;
     private const uint DoNotActivate = 0x10;
-    private const int Destroyed = 0x2, SettingChanged = 0x1A, DisplayChanged = 0x7E, DpiChanged = 0x2E0;
+    private const int Destroyed = 0x2, CloseAsked = 0x10, SettingChanged = 0x1A, DisplayChanged = 0x7E, DpiChanged = 0x2E0;
     private const uint OnlyRegion = 0x1 | 0x2;
-    private const int WorkArea = 0x30;
+    private const uint NearestMonitor = 2;
 
     private static Frame? current;
     private CoreWebView2Controller? controller;
-    private int width = 112, height = 104;
+    private int width = 104, height = 104;
+    private Spot spot;
+    private Point grabbedAt;
 
     public Frame()
     {
@@ -44,6 +46,15 @@ internal sealed unsafe partial class Frame
         Thread = new WindowThread(Handle);
     }
 
+    /// <summary>The user wants to close the window, for example with Alt+F4.</summary>
+    public event Action? Closing;
+
+    /// <summary>The page may have to open to another side now.</summary>
+    public event Action<Spot>? Placed;
+
+    /// <summary>Where the user wants the middle of the orb, in real pixels.</summary>
+    public Point? Chosen { get; set; }
+
     public nint Handle { get; }
 
     public WindowThread Thread { get; }
@@ -64,6 +75,27 @@ internal sealed unsafe partial class Frame
         Place();
     }
 
+    /// <summary>From now on, Drag keeps the orb under the same part of the mouse pointer.</summary>
+    public void Grab()
+    {
+        GetCursorPos(out var pointer);
+        grabbedAt = new Point(pointer.X - spot.Orb.X, pointer.Y - spot.Orb.Y);
+    }
+
+    public void Drag()
+    {
+        GetCursorPos(out var pointer);
+        Chosen = new Point(pointer.X - grabbedAt.X, pointer.Y - grabbedAt.Y);
+        Place();
+    }
+
+    /// <summary>Moves the orb by this much, in the page's own pixels.</summary>
+    public void Nudge(int right, int down)
+    {
+        Chosen = new Point(spot.Orb.X + (int)(right * spot.Scale), spot.Orb.Y + (int)(down * spot.Scale));
+        Place();
+    }
+
     public void Close() => DestroyWindow(Handle);
 
     public void RunUntilClosed()
@@ -75,18 +107,21 @@ internal sealed unsafe partial class Frame
         }
     }
 
-    private void Place()
+    public void Place()
     {
-        if (controller is null || !SystemParametersInfoW(WorkArea, 0, out var area, 0))
+        var monitor = new Monitor { Size = sizeof(Monitor) };
+        // The main screen is the one that holds the point 0, 0.
+        if (controller is null || !GetMonitorInfoW(MonitorFromPoint(Chosen ?? default, NearestMonitor), ref monitor))
         {
             return;
         }
-        var scale = (double)GetDpiForWindow(Handle) / NormalDpi;
-        var size = (Width: Math.Min((int)Math.Ceiling(width * scale), area.Right - area.Left), Height: Math.Min((int)Math.Ceiling(height * scale), area.Bottom - area.Top));
-        var left = area.Left + (area.Right - area.Left - size.Width) / 2;
-        var top = area.Bottom - size.Height - (int)(AboveTaskbar * scale);
-        SetWindowPos(Handle, -1, left, top, size.Width, size.Height, DoNotActivate);
+        spot = Spot.On(monitor.WorkArea, (double)GetDpiForWindow(Handle) / NormalDpi, Chosen);
+        var window = spot.Window(width, height);
+        var size = (Width: window.Right - window.Left, Height: window.Bottom - window.Top);
+        SetWindowPos(Handle, -1, window.Left, window.Top, size.Width, size.Height, DoNotActivate);
         controller.Bounds = new System.Drawing.Rectangle(0, 0, size.Width, size.Height);
+        controller.NotifyParentWindowPositionChanged();
+        Placed?.Invoke(spot);
     }
 
     /// <summary>Windows leaves out the background of a window whose blurred region is empty.</summary>
@@ -108,6 +143,9 @@ internal sealed unsafe partial class Frame
                 return 0;
             case SettingChanged or DisplayChanged or DpiChanged:
                 current?.Place();
+                return 0;
+            case CloseAsked:
+                current?.Closing?.Invoke();
                 return 0;
             case Destroyed:
                 current?.controller?.Close();
@@ -151,7 +189,12 @@ internal sealed unsafe partial class Frame
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private record struct Area(int Left, int Top, int Right, int Bottom);
+    private struct Monitor
+    {
+        public int Size;
+        public Area Whole, WorkArea;
+        public uint Flags;
+    }
 
     [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
     private static partial nint GetModuleHandleW(string? name);
@@ -181,7 +224,12 @@ internal sealed unsafe partial class Frame
     private static partial bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool SystemParametersInfoW(uint action, uint size, out Area area, uint update);
+    private static partial bool GetCursorPos(out Point pointer);
+    [LibraryImport("user32.dll")]
+    private static partial nint MonitorFromPoint(Point point, uint otherwise);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetMonitorInfoW(nint monitor, ref Monitor found);
     [LibraryImport("user32.dll")]
     private static partial uint GetDpiForWindow(nint window);
     [LibraryImport("gdi32.dll")]

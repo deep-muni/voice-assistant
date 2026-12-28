@@ -22,7 +22,7 @@ nav button[aria-pressed=true] { color: var(--page); background: var(--ink); }
 nav button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 main { container-type: size; position: relative; flex: 1; min-height: 560px; overflow: hidden; background: #2b5f5a; }
 main > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-#jarvis { --room: calc(100cqh - 140px); position: absolute; bottom: 24px; left: 50%; width: min(520px, calc(100% - 32px)); transform: translateX(-50%); }
+#jarvis { position: absolute; width: min(520px, calc(100% - 32px)); }
 .note { position: absolute; top: 12px; left: 16px; margin: 0; font-size: 13px; color: #fff; }
 </style>
 </head>
@@ -56,7 +56,8 @@ const without = (id) => day().filter((item) => item.id !== id)
 const states = {
   'Only the orb': { mode: 'idle', work: without('reply') },
   Listening: { mode: 'listening', text: 'Open VS Code and put it on the left', work: without('reply') },
-  Working: { mode: 'working', step: 'Step 2 of 2', text: 'Putting VS Code on the left', work: without('reply') },
+  Thinking: { mode: 'working', step: 'Step 2 of 2', text: 'Putting VS Code on the left', work: without('reply') },
+  Speaking: { mode: 'speaking', text: 'VS Code is open on the left.', work: without('reply') },
   'Needs your yes': { mode: 'asking', text: 'Send this in Teams?', work: day() },
   Done: { mode: 'done', text: 'VS Code is on the left.', work: without('reply') },
   Problem: { mode: 'problem', text: "I couldn't find Photoshop on this computer.", work: without('reply') },
@@ -72,6 +73,13 @@ const jarvis = mount(document.getElementById('jarvis'), {
   ask: (request) => change({ mode: 'working', text: request, listOpen: false }),
   listen: () => change({ mode: 'listening', text: 'Say what you want done', listOpen: false }),
   compact: () => {},
+  drag: (stage, event) => {
+    if (stage !== 'drag') return
+    const area = desktop.getBoundingClientRect()
+    put(event.clientX - area.left, event.clientY - area.top)
+  },
+  nudge: (right, down) => put(orbAt.x + right, orbAt.y + down),
+  close: () => choose('Only the orb'),
   stop: () => change({ mode: 'done', text: 'Stopped.' }),
   toggleList: () => change({ listOpen: !now.listOpen }),
   cancel: (id) => change({ work: now.work.filter((item) => item.id !== id) }),
@@ -81,6 +89,25 @@ const jarvis = mount(document.getElementById('jarvis'), {
     work: yes ? changed(id, { status: 'done', detail: 'Just now' }) : now.work.filter((item) => item.id !== id),
   }),
 })
+
+// Here the drawn desktop does what the real window does: the orb stays where it is put and the rest opens away from the edges.
+const desktop = document.querySelector('main')
+const toOrb = 36
+const orbAt = { x: 0, y: 0 }
+function put(x, y) {
+  const [wide, high] = [desktop.clientWidth, desktop.clientHeight]
+  orbAt.x = Math.min(Math.max(x, 52), wide - 52)
+  orbAt.y = Math.min(Math.max(y, 52), high - 52)
+  const [right, up] = [orbAt.x <= wide / 2, orbAt.y >= high / 2]
+  const fits = Math.min(520, wide - 32)
+  const left = right ? Math.min(orbAt.x - toOrb, wide - 16 - fits) : Math.max(orbAt.x + toOrb - fits, 16)
+  Object.assign(document.getElementById('jarvis').style, {
+    left: `${left}px`, top: up ? 'auto' : `${orbAt.y - toOrb}px`, bottom: up ? `${high - orbAt.y - toOrb}px` : 'auto',
+  })
+  jarvis.place({ right, up, room: up ? orbAt.y : high - orbAt.y })
+}
+put(desktop.clientWidth / 2, desktop.clientHeight - 60)
+window.addEventListener('resize', () => put(orbAt.x, orbAt.y))
 
 const nav = document.querySelector('nav')
 for (const name of Object.keys(states)) {
@@ -96,9 +123,9 @@ function choose(name) {
   now = undefined
   change(states[name])
 }
-choose('Working')
+choose('Thinking')
 // Made-up sound, so the orb moves as it would with a voice.
-setInterval(() => { if (['listening', 'done'].includes(now.mode)) jarvis.hear(Math.abs(Math.sin(performance.now() / 310)) * Math.random()) }, 100)
+setInterval(() => { if (['listening', 'speaking'].includes(now.mode)) jarvis.hear(Math.abs(Math.sin(performance.now() / 310)) * Math.random()) }, 100)
 </script>
 </body>
 </html>
