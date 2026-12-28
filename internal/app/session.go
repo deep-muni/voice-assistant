@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 
@@ -50,11 +51,17 @@ func (s *session) carryOut(ctx context.Context, request string) string {
 	return reply.Text
 }
 
-// follow does what the user presses until the window closes.
-func (s *session) follow(ctx context.Context, presses <-chan screen.Press) {
+var errWindowLost = errors.New("the window disappeared")
+
+// follow does what the user presses until they close Jarvis. A window that disappears by itself is an error.
+func (s *session) follow(ctx context.Context, presses <-chan screen.Press) error {
 	for press := range presses {
+		if press.Did == "close" {
+			return nil
+		}
 		s.obey(ctx, press)
 	}
+	return errWindowLost
 }
 
 func (s *session) obey(ctx context.Context, press screen.Press) {

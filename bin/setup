@@ -33,5 +33,6 @@ sed "s|@ROOT@|$root|" jarvis.service > "$HOME/.config/systemd/user/jarvis.servic
 rm -f "$HOME/.config/systemd/user/jarvis.service"
 mv "$HOME/.config/systemd/user/jarvis.service.new" "$HOME/.config/systemd/user/jarvis.service"
 systemctl --user daemon-reload
-systemctl --user enable jarvis
+# Both versions answer to the same name, so the Python one stays off while the new one starts by itself.
+bin/background status | grep -q "sign in: yes" || systemctl --user enable jarvis
 echo "Ready. Start it with: jarvis start"

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"testing"
@@ -100,8 +101,19 @@ func TestTheOrbWakesJarvisAndTheCountOpensTheList(t *testing.T) {
 	presses <- screen.Press{Did: "toggleList"}
 	presses <- screen.Press{Did: "launch missiles"}
 	close(presses)
-	d.session().follow(t.Context(), presses)
+	if err := d.session().follow(t.Context(), presses); !errors.Is(err, errWindowLost) {
+		t.Errorf("a window that disappeared gave %v", err)
+	}
 	if !d.awake || !d.shown.ListOpen {
 		t.Errorf("awake is %t, the list is open: %t", d.awake, d.shown.ListOpen)
+	}
+}
+
+func TestClosingJarvisIsNotAFailure(t *testing.T) {
+	var d desk
+	presses := make(chan screen.Press, 1)
+	presses <- screen.Press{Did: "close"}
+	if err := d.session().follow(t.Context(), presses); err != nil {
+		t.Errorf("got %v", err)
 	}
 }

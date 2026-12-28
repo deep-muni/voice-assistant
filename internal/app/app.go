@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -55,7 +56,11 @@ func Run(arguments []string) error {
 	if chosen.testModels {
 		return timeModels(ctx, settings)
 	}
-	return serve(ctx, settings, folder, chosen)
+	if err := serve(ctx, settings, folder, chosen); err != nil {
+		slog.Error("Jarvis ended", "error", err)
+		return err
+	}
+	return nil
 }
 
 func parse(arguments []string, folder string) (options, error) {
