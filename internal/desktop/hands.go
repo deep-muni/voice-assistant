@@ -3,6 +3,7 @@ package desktop
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -41,7 +42,8 @@ type Screen interface {
 	BringToFront(ctx context.Context, window Window) error
 	Read(ctx context.Context, window Window) ([]Element, error)
 	Picture(ctx context.Context, window Window) (Picture, error)
-	Click(ctx context.Context, window Window, element Element, how string) error
+	// Click takes a place inside the element as x and y in hundredths of a percent, or nothing for its middle.
+	Click(ctx context.Context, window Window, element Element, how string, place []int) error
 	Type(ctx context.Context, window Window, element Element, text string) error
 	Press(ctx context.Context, window Window, keys string) error
 	Draw(ctx context.Context, window Window, element Element, points []int) (appeared bool, err error)
@@ -72,7 +74,8 @@ func (h *Hands) Offers() []models.Tool {
 		{Name: "see_window", Demanding: true, Description: "Look at a picture of the window that was read last. Use it when its texts don't tell enough: to check how something turned out, or for pictures, charts, layouts and apps with little text.",
 			Parameters: asked(map[string]any{})},
 		{Name: "click", Demanding: true, Description: "Click something in the window that was read last. It returns the window as it is afterwards.",
-			Parameters: asked(map[string]any{"number": number, "how": map[string]any{"type": "string", "enum": []string{"double", "right"}, "description": "Leave it out for a normal click"}}, "number")},
+			Parameters: asked(map[string]any{"number": number, "how": map[string]any{"type": "string", "enum": []string{"double", "right"}, "description": "Leave it out for a normal click"},
+				"at": map[string]any{"type": "array", "items": map[string]any{"type": "number"}, "description": "Only to hit one place inside something big, such as a spot in a picture to fill with colour: [x, y] in percent of it, from its top left, as for drawing. Look at the picture first."}}, "number")},
 		{Name: "type_text", Demanding: true, Description: "Type text in the window that was read last. It also works without a field: in a calculator, type a whole sum such as 12*3= instead of clicking its keys.",
 			Parameters: asked(map[string]any{"text": text("The text"), "number": map[string]any{"type": "integer", "description": "The field; leave it out to type where the cursor is"}}, "text")},
 		{Name: "press_keys", Demanding: true, Description: "Press a key or keys together in the window that was read last. It returns the window as it is afterwards.",
@@ -95,6 +98,7 @@ type handCall struct {
 	Keys      string         `json:"keys"`
 	Direction string         `json:"direction"`
 	Strokes   [][][2]float64 `json:"strokes"`
+	At        []float64      `json:"at"`
 }
 
 // Use tells the model about mistakes and refusals, so it can try another way. Only stopping and questions end the work.
@@ -117,8 +121,9 @@ func (h *Hands) Use(ctx context.Context, call models.Call, agreed string) (tools
 		return failed, nil
 	}
 	result := toModel(said)
-	result.Passing = call.Tool != "type_text" && call.Tool != "draw" && call.Tool != "see_window"
-	if call.Tool == "draw" || call.Tool == "see_window" {
+	isShown := call.Tool == "draw" || call.Tool == "see_window" || call.Tool == "click" && len(asked.At) > 0
+	result.Passing = call.Tool != "type_text" && !isShown
+	if isShown {
 		h.showPicture(ctx, &result)
 	}
 	return result, nil
@@ -159,10 +164,18 @@ func (h *Hands) act(ctx context.Context, tool string, asked handCall, agreed str
 	}
 	switch tool {
 	case "click":
-		if err := h.beforeClick(element).unless(agreed); err != nil {
+		place, err := placeInside(asked.At)
+		if err != nil {
 			return "", err
 		}
-		return h.thenLook(ctx, h.screen.Click(ctx, h.window, element, asked.How))
+		caution := h.beforeClick(element)
+		if place != nil {
+			caution = h.beforeClickInside(element, place)
+		}
+		if err := caution.unless(agreed); err != nil {
+			return "", err
+		}
+		return h.thenLook(ctx, fmt.Sprintf("Clicked %s %q", element.Kind, element.Name), h.screen.Click(ctx, h.window, element, asked.How, place))
 	case "type_text":
 		if err := h.beforeTyping(element, asked.Text).unless(agreed); err != nil {
 			return "", err
@@ -178,7 +191,7 @@ func (h *Hands) act(ctx context.Context, tool string, asked handCall, agreed str
 		}
 		return h.draw(ctx, element, asked.Strokes)
 	case "scroll":
-		return h.thenLook(ctx, h.screen.Scroll(ctx, h.window, element, asked.Direction))
+		return h.thenLook(ctx, "Scrolled "+asked.Direction, h.screen.Scroll(ctx, h.window, element, asked.Direction))
 	default:
 		return "", fmt.Errorf("there is no tool called %q", tool)
 	}
@@ -210,7 +223,7 @@ func (h *Hands) press(ctx context.Context, asked, agreed string) (string, error)
 			return "", err
 		}
 	}
-	return h.thenLook(ctx, nil)
+	return h.thenLook(ctx, "Pressed "+asked, nil)
 }
 
 // inTurn splits "ctrl + a right right" into "ctrl+a", "right" and "right".
@@ -310,7 +323,8 @@ func (h *Hands) look(ctx context.Context) (string, error) {
 	return seen.String(), nil
 }
 
-func (h *Hands) thenLook(ctx context.Context, err error) (string, error) {
+// thenLook tells what became of a step, so that the model neither repeats what worked nor believes in what had no effect.
+func (h *Hands) thenLook(ctx context.Context, did string, err error) (string, error) {
 	if err != nil {
 		return "", err
 	}
@@ -319,11 +333,15 @@ func (h *Hands) thenLook(ctx context.Context, err error) (string, error) {
 		return "", ctx.Err()
 	case <-time.After(settles):
 	}
+	title, before := h.window.Title, h.elements
 	seen, err := h.look(ctx)
 	if err != nil {
-		return "It was done, but the window can't be read now: " + err.Error(), nil
+		return did + ", but the window can't be read now: " + err.Error(), nil
 	}
-	return "Done. " + seen, nil
+	if h.window.Title == title && slices.Equal(h.elements, before) {
+		return did + ", but nothing in the window changed: either it was so already, or it had no effect. " + seen, nil
+	}
+	return did + ". This is the window after that step, so whatever has gone from it went because of the step. " + seen, nil
 }
 
 func (h *Hands) element(number json.Number) (Element, error) {
@@ -359,6 +377,17 @@ func (h *Hands) typeText(ctx context.Context, element Element, text string) (str
 		element = Element{}
 	}
 	return "Typed.", nil
+}
+
+// placeInside is nil when no place was given.
+func placeInside(at []float64) ([]int, error) {
+	if len(at) == 0 {
+		return nil, nil
+	}
+	if len(at) != 2 || slices.ContainsFunc(at, func(percent float64) bool { return percent < 0 || percent > 100 }) {
+		return nil, errors.New("the place needs x and y from 0 to 100")
+	}
+	return []int{int(at[0] * hundredths), int(at[1] * hundredths)}, nil
 }
 
 func (h *Hands) draw(ctx context.Context, element Element, strokes [][][2]float64) (string, error) {

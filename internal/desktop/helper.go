@@ -102,8 +102,8 @@ func (h *Helper) Read(ctx context.Context, window Window) ([]Element, error) {
 	return answer.Elements, err
 }
 
-func (h *Helper) Click(ctx context.Context, window Window, element Element, how string) error {
-	_, err := h.ask(ctx, request{Action: "click", Window: window.ID, Element: element.Number, Expected: element.Name, Value: how})
+func (h *Helper) Click(ctx context.Context, window Window, element Element, how string, place []int) error {
+	_, err := h.ask(ctx, request{Action: "click", Window: window.ID, Element: element.Number, Expected: element.Name, Value: how, Points: place})
 	return err
 }
 

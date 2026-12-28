@@ -15,7 +15,7 @@ internal static class Actions
         ["desktop"] = request => Done(() => Desktops.GoTo(request.Value)),
         ["read"] = request => new Reply { Elements = Screen.Read((nint)request.Window) },
         ["picture"] = request => new Reply { Picture = Picture.Of((nint)request.Window).Shrunk(Screen.Texts((nint)request.Window)) },
-        ["click"] = request => Done(() => Screen.Click((nint)request.Window, request.Element, request.Expected, request.Value)),
+        ["click"] = request => Done(() => Screen.Click((nint)request.Window, request.Element, request.Expected, request.Value, request.Points)),
         ["type"] = request => Done(() => Screen.Type((nint)request.Window, request.Element, request.Expected, request.Value)),
         ["press"] = request => Done(() => Screen.Press((nint)request.Window, request.Value)),
         ["drag"] = request => new Reply { Appeared = Screen.Draw((nint)request.Window, request.Element, request.Expected, request.Points) },

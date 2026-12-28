@@ -18,6 +18,7 @@ type desk struct {
 	windows  []Window
 	elements []Element
 	clicked  []string
+	places   [][]int
 	typed    []string
 	pressed  []string
 	strokes  int
@@ -32,7 +33,8 @@ func (d *desk) Windows(context.Context) ([]Window, error)             { return d
 func (d *desk) BringToFront(context.Context, Window) error            { return nil }
 func (d *desk) Read(context.Context, Window) ([]Element, error)       { return d.elements, nil }
 func (d *desk) Scroll(context.Context, Window, Element, string) error { return nil }
-func (d *desk) Click(_ context.Context, _ Window, element Element, _ string) error {
+func (d *desk) Click(_ context.Context, _ Window, element Element, _ string, place []int) error {
+	d.places = append(d.places, place)
 	d.clicked = append(d.clicked, element.Name)
 	if d.onClick != nil {
 		d.onClick()
@@ -142,6 +144,9 @@ func TestOrdinaryStepsNeedNoYes(t *testing.T) {
 		{in("chrome", "News", search), "type_text", `{"number":1,"text":"weather"}`},
 		{in("chrome", "News"), "press_keys", `{"keys":"ctrl + t"}`},
 		{in("mspaint", "Paint"), "press_keys", `{"keys":"delete"}`},
+		{in("mspaint", "Paint"), "press_keys", `{"keys":"ctrl+s"}`},
+		{in("mspaint", "Save as", Element{Number: 1, Kind: "button", Name: "Save"}), "click", `{"number":1}`},
+		{in("mspaint", "Paint", Element{Number: 1, Kind: "area"}), "click", `{"number":1,"at":[50,20]}`},
 		{in("Notepad", "Notepad", Element{Number: 1, Kind: "document", State: "focused"}), "press_keys", `{"keys":"delete"}`},
 		{in("mspaint", "Paint", Element{Number: 1, Kind: "area"}), "draw", `{"number":1,"strokes":[[[10,10],[90,90]]]}`},
 	} {
@@ -163,6 +168,9 @@ func TestWhatCannotBeUndoneNeedsAYes(t *testing.T) {
 		{in("chrome", "PR", button("Complete merge")), "click", `{"number":1}`},
 		{in("Notepad", "Notepad", button("Don't save")), "click", `{"number":1}`},
 		{in("chrome", "Page", button("")), "click", `{"number":1}`},
+		{in("chrome", "Work item", button("Save")), "click", `{"number":1}`},
+		{in("chrome", "Work item"), "press_keys", `{"keys":"ctrl+s"}`},
+		{in("chrome", "Map", Element{Number: 1, Kind: "area"}), "click", `{"number":1,"at":[50,20]}`},
 		{in("chrome", "Page"), "press_keys", `{"keys":"enter"}`},
 		{in("chrome", "Page"), "press_keys", `{"keys":"ctrl+enter"}`},
 		{in("chrome", "Page"), "type_text", `{"text":"hello\n"}`},
@@ -271,6 +279,35 @@ func TestKeysArePressedInTurn(t *testing.T) {
 		try(t, hands, "read_window", `{}`)
 		if _, err := hands.Use(t.Context(), models.Call{Tool: "press_keys", Arguments: json.RawMessage(`{"keys":"` + keys + `"}`)}, ""); err != nil || !slices.Equal(paint.pressed, want) {
 			t.Errorf("%q pressed %q, want %q, %v", keys, paint.pressed, want, err)
+		}
+	}
+}
+
+func TestOnePlaceInAPictureCanBeClicked(t *testing.T) {
+	paint := in("mspaint", "Paint", Element{Number: 1, Kind: "area"})
+	hands := NewHands(paint, nil, private)
+	try(t, hands, "read_window", `{}`)
+	for _, mistake := range []string{`{"number":1,"at":[50]}`, `{"number":1,"at":[50,101]}`} {
+		try(t, hands, "click", mistake)
+	}
+	try(t, hands, "click", `{"number":1,"at":[50.5,20]}`)
+	if len(paint.places) != 1 || !slices.Equal(paint.places[0], []int{5050, 2000}) {
+		t.Errorf("clicked at %v", paint.places)
+	}
+}
+
+func TestTheModelLearnsWhetherAClickHadAnEffect(t *testing.T) {
+	file := Element{Number: 2, Kind: "item", Name: "house.png"}
+	open := Element{Number: 1, Kind: "button", Name: "Open"}
+	for _, hasEffect := range []bool{true, false} {
+		explorer := in("explorer", "Pictures", open, file)
+		if hasEffect {
+			explorer.onClick = func() { explorer.elements = []Element{open} }
+		}
+		hands := NewHands(explorer, nil, private)
+		try(t, hands, "read_window", `{}`)
+		if said := try(t, hands, "click", `{"number":1}`); strings.Contains(said, "nothing in the window changed") == hasEffect || !strings.Contains(said, `Clicked button "Open"`) {
+			t.Errorf("effect %t: said %q", hasEffect, said)
 		}
 	}
 }

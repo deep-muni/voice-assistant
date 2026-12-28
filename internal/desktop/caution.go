@@ -18,7 +18,9 @@ var (
 	errClosed      = errors.New("that window is closed")
 
 	// Whatever sends, deletes, pays or decides something needs a yes, whichever app it is in.
-	weighty = regexp.MustCompile(`(?i)\b(?:send|post|publish|submit|reply|forward|share|invite|delete|remove|discard|don'?t save|erase|clear|empty|reset|restore|replace|overwrite|pay|buy|purchase|order|check ?out|subscribe|unsubscribe|donate|transfer|merge|approve|reject|complete|abandon|close pull request|confirm|accept|agree|allow|grant|sign ?(?:in|out|up)|log ?(?:in|out|on|off)|install|uninstall|update|upgrade|restart|shut ?down|turn off|disable|stop|kill|end task|run|execute|deploy|apply|release|commit|push|sync|rebase|revert|call|join|leave|block|report|yes|ok|continue|proceed|save)\b`)
+	weighty = regexp.MustCompile(`(?i)\b(?:send|post|publish|submit|reply|forward|share|invite|delete|remove|discard|don'?t save|erase|clear|empty|reset|restore|replace|overwrite|pay|buy|purchase|order|check ?out|subscribe|unsubscribe|donate|transfer|merge|approve|reject|complete|abandon|close pull request|confirm|accept|agree|allow|grant|sign ?(?:in|out|up)|log ?(?:in|out|on|off)|install|uninstall|update|upgrade|restart|shut ?down|turn off|disable|stop|kill|end task|run|execute|deploy|apply|release|commit|push|sync|rebase|revert|call|join|leave|block|report|yes|ok|continue|proceed)\b`)
+	// On a website, saving can change what others see. In an app it keeps the user's own work, and replacing a file is a question of its own.
+	saving = regexp.MustCompile(`(?i)\bsave\b`)
 	// pressable are the kinds that do something when they are clicked.
 	pressable = []string{"button", "link", "menu item"}
 
@@ -72,11 +74,23 @@ func (h *Hands) beforeClick(element Element) concern {
 		return h.ask("Shall I click there?", "click without a number")
 	case element.Name == "" && slices.Contains(pressable, element.Kind):
 		return h.ask("Shall I press a button that has no name?", fmt.Sprintf("%s number %d", element.Kind, element.Number))
-	case weighty.MatchString(element.Name) && element.Kind != "text" && element.Kind != "field":
+	case h.isWeighty(element.Name) && element.Kind != "text" && element.Kind != "field":
 		return h.ask(fmt.Sprintf("Shall I click “%s”?", element.Name), fmt.Sprintf("%s “%s”", element.Kind, element.Name))
 	default:
 		return concern{}
 	}
+}
+
+func (h *Hands) isWeighty(name string) bool {
+	return weighty.MatchString(name) || saving.MatchString(name) && isOneOf(h.window, browsers)
+}
+
+// beforeClickInside asks everywhere but in a picture, because nobody can tell what is at that place.
+func (h *Hands) beforeClickInside(element Element, place []int) concern {
+	if h.isPaper(element) {
+		return concern{}
+	}
+	return h.ask("Shall I click there?", fmt.Sprintf("%s “%s” at %v", element.Kind, element.Name, place))
 }
 
 // beforeTyping treats a new line like the Enter key, because that sends messages and forms.
@@ -102,6 +116,8 @@ func (h *Hands) beforeKeys(keys string) concern {
 		return concern{}
 	// Here it removes a part of a picture or of a text, which can be undone.
 	case keys == "delete" && (isOneOf(h.window, drawingApps) || isWritable(h.focused())):
+		return concern{}
+	case keys == "ctrl+s" && !isOneOf(h.window, browsers):
 		return concern{}
 	case harmlessKeys.MatchString(keys):
 		return concern{}
@@ -132,10 +148,14 @@ func isWritable(element Element) bool { return element.Kind == "field" || elemen
 
 // beforeDrawing asks where dragging could move files or change something else than a picture.
 func (h *Hands) beforeDrawing(element Element) concern {
-	if isOneOf(h.window, drawingApps) && (element.Kind == "area" || element.Kind == "image" || element.Kind == "document") {
+	if h.isPaper(element) {
 		return concern{}
 	}
 	return h.ask("Shall I drag the mouse there?", fmt.Sprintf("%s “%s”", element.Kind, element.Name))
+}
+
+func (h *Hands) isPaper(element Element) bool {
+	return isOneOf(h.window, drawingApps) && (element.Kind == "area" || element.Kind == "image" || element.Kind == "document")
 }
 
 func isOneOf(window Window, apps []string) bool {

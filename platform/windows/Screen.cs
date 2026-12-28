@@ -12,6 +12,9 @@ internal static class Screen
     private const int MostElements = 220, LongestName = 160, LongestValue = 1500, MostKnown = 5000, MostTexts = 6000, LongestChecked = 50000;
     private const uint PatienceWithApps = 4000;
     private const double LargePart = 0.08;
+    /// <summary>Places inside something are given in hundredths of a percent.</summary>
+    private const int Whole = 10000;
+    private const string NotInside = "Those are not points inside it.";
     private const string Gone = "That is no longer there. Read the window again.";
 
     private static readonly UIA_PROPERTY_ID[] Wanted =
@@ -101,21 +104,27 @@ internal static class Screen
     }
 
     /// <summary>Clicks what the user or the model saw. When its name has changed since, nothing is clicked.</summary>
-    public static void Click(nint window, int number, string expected, string how)
+    /// <summary>A place is one point inside the element; without one, its middle is clicked.</summary>
+    public static void Click(nint window, int number, string expected, string how, IReadOnlyList<int> place)
     {
+        if (place.Count is not (0 or 2) || !AreInside(place))
+        {
+            throw new DesktopException(NotInside);
+        }
         var target = Find(window, number, expected);
         if (!target.Element.CurrentIsEnabled)
         {
             throw new DesktopException("That can't be pressed at the moment.");
         }
         OpenWindows.BringToFront(window);
-        var isPlain = how.Length == 0;
+        var isPlain = how.Length == 0 && place.Count == 0;
         if (isPlain && target.Element.CurrentControlType is UIA_ButtonControlTypeId or UIA_HyperlinkControlTypeId or UIA_MenuItemControlTypeId or UIA_SplitButtonControlTypeId && Invoke(target.Element))
         {
             return;
         }
         var area = Place(target.Element);
-        Mouse.Click(window, (area.Left + area.Right) / 2, (area.Top + area.Bottom) / 2, how);
+        var spot = Inside(area, place.Count == 0 ? [Whole / 2, Whole / 2] : [.. place]);
+        Mouse.Click(window, spot.X, spot.Y, how);
     }
 
     public static void Type(nint window, int number, string expected, string text)
@@ -141,17 +150,21 @@ internal static class Screen
     /// <summary>Points come in pairs, in hundredths of a percent of the element's width and height.</summary>
     public static bool Draw(nint window, int number, string expected, IReadOnlyList<int> points)
     {
-        if (points.Count < 4 || points.Count % 2 != 0 || points.Any(point => point is < 0 or > 10000))
+        if (points.Count < 4 || points.Count % 2 != 0 || !AreInside(points))
         {
-            throw new DesktopException("Those are not points inside it.");
+            throw new DesktopException(NotInside);
         }
         var target = Find(window, number, expected);
         OpenWindows.BringToFront(window);
         var area = Place(target.Element);
-        return Pen.Draw(window, [.. points.Chunk(2).Select(point => new Point(
-            area.Left + ((area.Right - area.Left) * point[0] / 10000),
-            area.Top + ((area.Bottom - area.Top) * point[1] / 10000)))]);
+        return Pen.Draw(window, [.. points.Chunk(2).Select(point => Inside(area, point))]);
     }
+
+    private static bool AreInside(IEnumerable<int> places) => places.All(place => place is >= 0 and <= Whole);
+
+    private static Point Inside(Area area, int[] place) => new(
+        area.Left + ((area.Right - 1 - area.Left) * place[0] / Whole),
+        area.Top + ((area.Bottom - 1 - area.Top) * place[1] / Whole));
 
     public static void Scroll(nint window, int number, string direction)
     {

@@ -47,12 +47,12 @@ internal static unsafe partial class OpenWindows
         {
             ShowWindow(window, ShowRestored);
         }
-        SetForegroundWindow(window);
+        SetForegroundWindow(ToAnswer(window));
         if (!IsInFront(window))
         {
             // Windows only lets the program that got the last key press change the front window.
             Keyboard.TapUnusedKey();
-            SetForegroundWindow(window);
+            SetForegroundWindow(ToAnswer(window));
         }
         if (!IsInFront(window))
         {
@@ -60,12 +60,19 @@ internal static unsafe partial class OpenWindows
             var whole = IsZoomed(window) ? ShowMaximised : ShowRestored;
             ShowWindow(window, ShowMinimised);
             ShowWindow(window, whole);
-            SetForegroundWindow(window);
+            SetForegroundWindow(ToAnswer(window));
         }
         if (!IsInFront(window))
         {
             throw new DesktopException("Windows did not let me bring that window to the front.");
         }
+    }
+
+    /// <summary>The open dialog of a window, or the window itself. A dialog that is not active can ignore its own buttons.</summary>
+    private static nint ToAnswer(nint window)
+    {
+        var dialog = GetLastActivePopup(window);
+        return IsWindowVisible(dialog) ? dialog : window;
     }
 
     /// <summary>The same as its close button, so the app can still ask to save.</summary>
@@ -236,6 +243,8 @@ internal static unsafe partial class OpenWindows
     private static partial bool EnumWindows(delegate* unmanaged[Stdcall]<nint, nint, int> callback, nint state);
     [LibraryImport("user32.dll")]
     private static partial nint GetForegroundWindow();
+    [LibraryImport("user32.dll")]
+    private static partial nint GetLastActivePopup(nint window);
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetForegroundWindow(nint window);
