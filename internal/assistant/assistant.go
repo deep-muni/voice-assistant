@@ -248,12 +248,13 @@ func (a *Assistant) takeSteps(ctx context.Context, s *steps, agreed string) Repl
 			reply.Unclear = len(s.calls) == 0
 			return reply
 		}
-		if len(answer.Calls) == 0 && isThinkingAloud(answer.Text) && !s.isReworded {
+		isOver := len(answer.Calls) == 0 || s.include(answer.Calls[0])
+		if hint := s.missing(answer, isOver); hint != "" && !s.isReworded {
 			s.isReworded = true
-			s.situation += "\nYour last answer was about the user instead of to them. Answer again, speaking to the user."
+			s.situation += "\n" + hint
 			continue
 		}
-		if len(answer.Calls) == 0 || s.include(answer.Calls[0]) {
+		if isOver {
 			reply := a.conclude(s, answer.Text)
 			reply.Rests = s.rests
 			return reply
@@ -274,7 +275,7 @@ func (a *Assistant) conclude(s *steps, words string) Reply {
 	case s.latest != "":
 		return Reply{Text: a.manner.obliging(s.latest), Worked: true}
 	default:
-		return Reply{Text: a.manner.obliging("That's done."), Worked: true}
+		return a.reply("I can't tell whether that worked.", false)
 	}
 }
 
@@ -344,6 +345,18 @@ type steps struct {
 	isReworded bool
 	// rests means that the user wants to be left alone afterwards.
 	rests bool
+}
+
+// missing tells the model what its last answer lacks, or is empty when it will do.
+func (s *steps) missing(answer models.Answer, isOver bool) string {
+	switch {
+	case len(answer.Calls) == 0 && isThinkingAloud(answer.Text):
+		return "Your last answer was about the user instead of to them. Answer again, speaking to the user."
+	case isOver && s.latest == "" && !s.hasFailed && (answer.Text == "" || len(answer.Calls) > 0):
+		return "You stopped without an answer, or repeated your last step. Go on with the next step if the request is not carried out yet. Otherwise tell the user what came of it, and claim only what the results show."
+	default:
+		return ""
+	}
 }
 
 func (s *steps) ask(answer models.Answer) {

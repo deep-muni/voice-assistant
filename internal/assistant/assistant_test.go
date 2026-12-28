@@ -443,3 +443,21 @@ func TestAnAnswerWithoutWordsIsNotSpoken(t *testing.T) {
 	model := &scripted{answers: []models.Answer{{Text: "_order_placeholder"}, {Text: "Your house is ready."}}}
 	answer(t, &screen{}, model, "draw me a house", "Your house is ready.")
 }
+
+func TestNothingIsCalledDoneThatNobodyKnowsAbout(t *testing.T) {
+	look := models.Answer{Calls: []models.Call{call("look", `{}`)}}
+	for _, test := range []struct {
+		answers []models.Answer
+		want    string
+	}{
+		{[]models.Answer{look, {}, {Text: "There are 3 files."}}, "There are 3 files."},
+		{[]models.Answer{look, look, {Text: "There are 3 files."}}, "There are 3 files."},
+		{[]models.Answer{look, look, look}, "I can't tell whether that worked."},
+	} {
+		jarvis := New(&screen{}, &scripted{answers: test.answers}, quarterPastNine, "")
+		jarvis.Learn("", &cabinet{})
+		if reply := jarvis.Answer(t.Context(), "Tidy up"); reply.Text != test.want {
+			t.Errorf("got %q, want %q", reply.Text, test.want)
+		}
+	}
+}
