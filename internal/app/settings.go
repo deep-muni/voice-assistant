@@ -15,21 +15,22 @@ import (
 )
 
 type settings struct {
-	CallsYou  string                         `toml:"calls_you"`
-	Models    map[string]models.Setting      `toml:"models"`
-	Jobs      jobs                           `toml:"jobs"`
-	Nicknames map[string]string              `toml:"nicknames"`
-	Websites  map[string]desktop.Website     `toml:"websites"`
-	Windows   windows                        `toml:"windows"`
-	Tools     toolSettings                   `toml:"tools"`
-	MCP       map[string]tools.ServerSetting `toml:"mcp"`
+	CallsYou  string                     `toml:"calls_you"`
+	Models    map[string]models.Setting  `toml:"models"`
+	Jobs      jobs                       `toml:"jobs"`
+	Nicknames map[string]string          `toml:"nicknames"`
+	Websites  map[string]desktop.Website `toml:"websites"`
+	Windows   windows                    `toml:"windows"`
+	Tools     toolSettings               `toml:"tools"`
+	// Programs are command-line programs that Jarvis may use.
+	Programs map[string]tools.CLISetting    `toml:"programs"`
+	MCP      map[string]tools.ServerSetting `toml:"mcp"`
 	// Notes are facts about the user's world for the AI model.
 	Notes string        `toml:"notes"`
 	Voice voiceSettings `toml:"voice"`
 }
 
 type toolSettings struct {
-	Azure    bool `toml:"azure_cli"`
 	Commands bool `toml:"commands"`
 	// ClaudeCode lets Jarvis give coding work to the Claude Code program.
 	ClaudeCode bool `toml:"claude_code"`

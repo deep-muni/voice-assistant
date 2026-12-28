@@ -30,7 +30,7 @@ func NewShell(background *Background) *Shell {
 func (s *Shell) Offers() []models.Tool {
 	return []models.Tool{{
 		Name:        "run_command",
-		Description: "Run a command or script in the user's own shell, with their aliases. One that keeps running, such as a server, goes on in the background. For Azure use azure_cli.",
+		Description: "Run a command or script in the user's own shell, with their aliases. One that keeps running, such as a server, goes on in the background. Prefer the tool of a single program (run_ and its name) when there is one.",
 		Parameters: object(map[string]any{
 			"command": map[string]any{"type": "string", "description": "The command line"},
 			"purpose": map[string]any{"type": "string", "description": purposeIs},

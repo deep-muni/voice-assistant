@@ -14,6 +14,7 @@ import (
 // toolkit is what Jarvis can use besides the screen.
 type toolkit struct {
 	background *tools.Background
+	programs   []*tools.CLI
 	servers    []*tools.Server
 	hands      *desktop.Hands
 	allowed    toolSettings
@@ -21,6 +22,13 @@ type toolkit struct {
 
 func openToolkit(settings settings, screen desktop.Screen) (*toolkit, error) {
 	kit := &toolkit{background: tools.NewBackground(desktop.ShowInTerminal), hands: desktop.NewHands(screen, settings.Nicknames, settings.Tools.NeverLookInto), allowed: settings.Tools}
+	for _, name := range slices.Sorted(maps.Keys(settings.Programs)) {
+		program, err := tools.NewCLI(name, settings.Programs[name])
+		if err != nil {
+			return nil, err
+		}
+		kit.programs = append(kit.programs, program)
+	}
 	for _, name := range slices.Sorted(maps.Keys(settings.MCP)) {
 		server, err := tools.NewServer(name, settings.MCP[name])
 		if err != nil {
@@ -36,8 +44,8 @@ func (k *toolkit) boxes() []tools.Box {
 	if k.allowed.Hands {
 		boxes = append(boxes, k.hands)
 	}
-	if k.allowed.Azure {
-		boxes = append(boxes, tools.Azure{})
+	for _, program := range k.programs {
+		boxes = append(boxes, program)
 	}
 	if k.allowed.Commands {
 		boxes = append(boxes, tools.NewShell(k.background))

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BurntSushi/toml"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/deep-muni/voice-assistant/internal/models"
@@ -35,46 +36,62 @@ func azSaying(t *testing.T, script string) string {
 	return asked
 }
 
+// shipped is a program as the settings that come with Jarvis describe it.
+func shipped(t *testing.T, name string) *CLI {
+	t.Helper()
+	var settings struct {
+		Programs map[string]CLISetting `toml:"programs"`
+	}
+	if _, err := toml.DecodeFile("../../jarvis.toml", &settings); err != nil {
+		t.Fatal(err)
+	}
+	cli, err := NewCLI(name, settings.Programs[name])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cli
+}
+
 func ran(asked string) bool {
 	_, err := os.Stat(asked)
 	return err == nil
 }
 
 func az(t *testing.T, line string) models.Call {
-	return call(t, "azure_cli", map[string]any{"arguments": strings.Fields(line), "purpose": "do that"})
+	return call(t, "run_az", map[string]any{"arguments": strings.Fields(line), "purpose": "do that"})
 }
 
 func TestReadingFromAzureNeedsNoYes(t *testing.T) {
 	for _, line := range []string{"group list", "az group list --query [].name", "repos pr show --id 12", "vm list-ip-addresses", "keyvault list", "aks get-versions --location x"} {
 		asked := azSaying(t, "echo found")
-		if result, err := (Azure{}).Use(t.Context(), az(t, line), ""); err != nil || result.Text != "found" || !result.ForModel || !ran(asked) {
+		if result, err := shipped(t, "az").Use(t.Context(), az(t, line), ""); err != nil || result.Text != "found" || !result.ForModel || !ran(asked) {
 			t.Errorf("%s gave %+v, %v", line, result, err)
 		}
 	}
 }
 
 func TestChangingAzureNeedsAYesToExactlyThat(t *testing.T) {
-	for _, line := range []string{"group delete --name list", "vm start --name a", "rest --method get --url x", "repos pr update --id 1 --status completed", "login", "vm run-command invoke --name show", "list"} {
+	for _, line := range []string{"group delete --name list", "vm start --name a", "rest --method get --url x", "repos pr update --id 1 --status completed", "login", "vm run-command invoke --name show", "list", "vm show-it delete", "--name x group list"} {
 		asked := azSaying(t, "echo done")
-		_, err := (Azure{}).Use(t.Context(), az(t, line), "")
+		_, err := shipped(t, "az").Use(t.Context(), az(t, line), "")
 		needs, isQuestion := errors.AsType[NeedsYes](err)
 		if !isQuestion || ran(asked) || needs.Exactly != "az "+line {
 			t.Errorf("%s gave %v", line, err)
 			continue
 		}
-		if _, err := (Azure{}).Use(t.Context(), az(t, line+" --other x"), needs.Agreement()); err == nil || ran(asked) {
+		if _, err := shipped(t, "az").Use(t.Context(), az(t, line+" --other x"), needs.Agreement()); err == nil || ran(asked) {
 			t.Errorf("a yes to %s allowed something else", line)
 		}
-		if _, err := (Azure{}).Use(t.Context(), az(t, line), needs.Agreement()); err != nil || !ran(asked) {
+		if _, err := shipped(t, "az").Use(t.Context(), az(t, line), needs.Agreement()); err != nil || !ran(asked) {
 			t.Errorf("%s after a yes gave %v", line, err)
 		}
 	}
 }
 
 func TestPasswordsAndKeysAreNeverAskedFor(t *testing.T) {
-	for _, line := range []string{"keyvault secret show --name a", "keyvault secret list", "storage account keys list", "account get-access-token", "aks get-credentials --name a", "webapp config appsettings list", "webapp config connection-string list", "acr credential show", "group list --debug"} {
+	for _, line := range []string{"keyvault secret show --name a", "keyvault secret list", "storage account keys list", "account get-access-token", "aks get-credentials --name a", "webapp config appsettings list", "webapp config connection-string list", "acr credential show", "group list --debug", "group list --debug=true", "KeyVault Secret show", "keyvault certificate show --name a", "network vnet-gateway list-keys"} {
 		asked := azSaying(t, "echo found")
-		if result, err := (Azure{}).Use(t.Context(), az(t, line), ""); err != nil || !strings.HasPrefix(result.Text, "Refused") || ran(asked) {
+		if result, err := shipped(t, "az").Use(t.Context(), az(t, line), ""); err != nil || !strings.HasPrefix(result.Text, "Refused") || ran(asked) {
 			t.Errorf("%s gave %+v, %v", line, result, err)
 		}
 	}
@@ -83,13 +100,13 @@ func TestPasswordsAndKeysAreNeverAskedFor(t *testing.T) {
 func TestAzureArgumentsMayBeNumbersAndMistakesAreExplained(t *testing.T) {
 	asked := azSaying(t, "echo found")
 	for _, wrong := range []any{"group list", []any{true}, []any{}} {
-		result, err := (Azure{}).Use(t.Context(), call(t, "azure_cli", map[string]any{"arguments": wrong, "purpose": "x"}), "")
+		result, err := shipped(t, "az").Use(t.Context(), call(t, "run_az", map[string]any{"arguments": wrong, "purpose": "x"}), "")
 		if err != nil || !strings.HasPrefix(result.Text, "Nothing was done") || ran(asked) {
 			t.Errorf("%v gave %+v, %v", wrong, result, err)
 		}
 	}
-	numbered := call(t, "azure_cli", map[string]any{"arguments": []any{"repos", "pr", "show", "--id", 1212}, "purpose": "x"})
-	if _, err := (Azure{}).Use(t.Context(), numbered, ""); err != nil {
+	numbered := call(t, "run_az", map[string]any{"arguments": []any{"repos", "pr", "show", "--id", 1212}, "purpose": "x"})
+	if _, err := shipped(t, "az").Use(t.Context(), numbered, ""); err != nil {
 		t.Fatal(err)
 	}
 	if line, err := os.ReadFile(asked); err != nil || string(line) != "repos pr show --id 1212\n" {
@@ -99,7 +116,7 @@ func TestAzureArgumentsMayBeNumbersAndMistakesAreExplained(t *testing.T) {
 
 func TestAFailedAzureCommandIsExplainedToTheModel(t *testing.T) {
 	azSaying(t, "echo 'no such group' >&2; exit 3")
-	if result, err := (Azure{}).Use(t.Context(), az(t, "group show --name a"), ""); err != nil || !strings.Contains(result.Text, "no such group") || !strings.HasPrefix(result.Text, "It failed") {
+	if result, err := shipped(t, "az").Use(t.Context(), az(t, "group show --name a"), ""); err != nil || !strings.Contains(result.Text, "no such group") || !strings.HasPrefix(result.Text, "It failed") {
 		t.Errorf("got %+v, %v", result, err)
 	}
 }
@@ -236,7 +253,7 @@ func TestADrasticCommandIsPointedOutWhateverTheModelCallsIt(t *testing.T) {
 		}
 	}
 	for _, line := range []string{"group delete --name a", "vm deallocate --name a", "repos pr update --id 1 --status completed"} {
-		if asked := question(Azure{}, az(t, line)); !strings.HasPrefix(asked, warning) {
+		if asked := question(shipped(t, "az"), az(t, line)); !strings.HasPrefix(asked, warning) {
 			t.Errorf("az %s asks %q", line, asked)
 		}
 	}
