@@ -3,7 +3,6 @@ package work
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -26,21 +25,19 @@ func (b *board) expect(t *testing.T, want ...string) {
 	}
 }
 
-// errand is work that lasts until it is told how it went, or is stopped.
+// errand is work that lasts until it is told to finish, or is stopped.
 type errand struct {
-	worked chan bool
+	finish chan struct{}
 	result chan error
 }
 
 func ask(t *testing.T, queue *Queue, title string) errand {
-	asked := errand{worked: make(chan bool), result: make(chan error, 1)}
+	asked := errand{finish: make(chan struct{}), result: make(chan error, 1)}
 	go func() {
-		asked.result <- queue.Do(t.Context(), title, func(ctx context.Context) bool {
+		asked.result <- queue.Do(t.Context(), title, func(ctx context.Context) {
 			select {
-			case worked := <-asked.worked:
-				return worked
+			case <-asked.finish:
 			case <-ctx.Done():
-				return false
 			}
 		})
 	}()
@@ -48,16 +45,16 @@ func ask(t *testing.T, queue *Queue, title string) errand {
 	return asked
 }
 
-func TestWorkIsDoneOneAtATimeInOrder(t *testing.T) {
+func TestWorkIsDoneInOrderAndLeavesTheListWhenFinished(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var list board
 		queue := NewQueue(list.show)
 		first, second := ask(t, queue, "open notepad"), ask(t, queue, "mute")
 		list.expect(t, "doing open notepad", "next mute")
-		first.worked <- true
-		list.expect(t, "doing mute", "done open notepad")
-		second.worked <- false
-		list.expect(t, "done mute", "done open notepad")
+		close(first.finish)
+		list.expect(t, "doing mute")
+		close(second.finish)
+		list.expect(t)
 		if err := errors.Join(<-first.result, <-second.result); err != nil {
 			t.Error(err)
 		}
@@ -74,7 +71,7 @@ func TestStoppingTheCurrentWorkStartsTheNext(t *testing.T) {
 		if err := <-first.result; !errors.Is(err, ErrStopped) {
 			t.Errorf("got %v", err)
 		}
-		second.worked <- true
+		close(second.finish)
 	})
 }
 
@@ -88,7 +85,7 @@ func TestWaitingWorkCanBeTakenOffTheList(t *testing.T) {
 		if err := <-second.result; !errors.Is(err, ErrStopped) {
 			t.Errorf("got %v", err)
 		}
-		first.worked <- true
+		close(first.finish)
 	})
 }
 
@@ -99,20 +96,5 @@ func TestStoppingNothingIsHarmless(t *testing.T) {
 		queue.StopCurrent()
 		queue.Stop("7")
 		list.expect(t)
-	})
-}
-
-func TestOnlyTheLatestFinishedWorkStaysOnTheList(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		var list board
-		queue := NewQueue(list.show)
-		for i := range mostFinished + 2 {
-			if err := queue.Do(t.Context(), fmt.Sprint("job ", i), func(context.Context) bool { return true }); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if len(list.items) != mostFinished || list.items[0].Title != "job 6" {
-			t.Errorf("got %v", list.items)
-		}
 	})
 }

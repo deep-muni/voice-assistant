@@ -29,10 +29,9 @@ func NewMicrophone(rate int) *Microphone {
 	return &Microphone{open: func(deliver func([]float32)) (func(), error) { return record(rate, deliver) }}
 }
 
-// Listen sends sound until ctx ends. It reconnects by itself, because the sound system goes away when a laptop sleeps.
+// Listen sends sound as it is until ctx ends. It reconnects by itself, because the sound system goes away when a laptop sleeps.
 func (m *Microphone) Listen(ctx context.Context, sound chan<- []float32) error {
 	defer close(sound)
-	var level gain
 	lastHeard := time.Now()
 	for time.Since(lastHeard) <= giveUpAfter {
 		incoming := make(chan []float32, chunksWaiting)
@@ -48,7 +47,7 @@ func (m *Microphone) Listen(ctx context.Context, sound chan<- []float32) error {
 				return nil
 			case chunk := <-incoming:
 				lastHeard = time.Now()
-				sendIfRoom(sound, level.apply(chunk))
+				sendIfRoom(sound, chunk)
 			case <-time.After(silentTooLong):
 				heard = false
 			}
@@ -67,9 +66,10 @@ func sendIfRoom(sound chan<- []float32, chunk []float32) {
 	}
 }
 
-type gain struct{ peak float32 }
+// Gain makes a quiet microphone louder.
+type Gain struct{ peak float32 }
 
-func (g *gain) apply(chunk []float32) []float32 {
+func (g *Gain) Apply(chunk []float32) []float32 {
 	loudest := float32(0)
 	for _, sample := range chunk {
 		loudest = max(loudest, sample, -sample)

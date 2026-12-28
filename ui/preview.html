@@ -50,11 +50,11 @@ const day = () => [
   { id: 'tests', status: 'doing', title: 'Fix the failing login test', detail: 'Claude Code, 4 minutes so far', steps: [{ text: 'Found the cause', done: true }, { text: 'Changing the code', done: false }, { text: 'Run the tests', done: false }] },
   { id: 'notes', status: 'next', title: 'Tidy up the meeting notes', detail: 'After the login test' },
   { id: 'remind', status: 'next', title: 'Remind you to stretch', detail: 'At 3:30 PM' },
-  { id: 'editor', status: 'done', title: 'Open VS Code on the left', detail: 'A moment ago' },
 ]
 const without = (id) => day().filter((item) => item.id !== id)
 const states = {
-  'Only the orb': { mode: 'idle', work: without('reply') },
+  'Only the orb': { mode: 'idle', work: [] },
+  'Work behind the orb': { mode: 'idle', work: without('reply') },
   Listening: { mode: 'listening', text: 'Open VS Code and put it on the left', work: without('reply') },
   Thinking: { mode: 'working', step: 'Step 2 of 2', text: 'Putting VS Code on the left', work: without('reply') },
   Speaking: { mode: 'speaking', text: 'VS Code is open on the left.', work: without('reply') },
@@ -63,12 +63,10 @@ const states = {
   Problem: { mode: 'problem', text: "I couldn't find Photoshop on this computer.", work: without('reply') },
   'In a call': { mode: 'idle', paused: true, work: without('reply') },
   'Work list': { mode: 'idle', listOpen: true, work: day() },
-  'Empty list': { mode: 'idle', listOpen: true, work: [] },
 }
 
 let now
 const change = (next) => jarvis.show(now = { listOpen: false, ...now, step: undefined, ...next })
-const changed = (id, next) => now.work.map((item) => (item.id === id ? { ...item, ...next } : item))
 const jarvis = mount(document.getElementById('jarvis'), {
   ask: (request) => change({ mode: 'working', text: request, listOpen: false }),
   listen: () => change({ mode: 'listening', text: 'Say what you want done', listOpen: false }),
@@ -86,7 +84,7 @@ const jarvis = mount(document.getElementById('jarvis'), {
   answer: (id, yes) => change({
     mode: 'done',
     text: yes ? 'Sent in Teams.' : "Okay, I didn't send it.",
-    work: yes ? changed(id, { status: 'done', detail: 'Just now' }) : now.work.filter((item) => item.id !== id),
+    work: now.work.filter((item) => item.id !== id),
   }),
 })
 

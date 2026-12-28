@@ -64,7 +64,7 @@ func TestATypedRequestIsCarriedOutAndShown(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var d desk
 		d.session().obey(t.Context(), screen.Press{Did: "ask", Text: "mute"})
-		d.expect(t, screen.Succeeded, "Did mute.", "done mute")
+		d.expect(t, screen.Succeeded, "Did mute.")
 	})
 }
 
@@ -104,7 +104,9 @@ func TestTheOrbWakesJarvisAndTheCountOpensTheList(t *testing.T) {
 	presses <- screen.Press{Did: "toggleList"}
 	presses <- screen.Press{Did: "launch missiles"}
 	close(presses)
-	if err := d.session().follow(t.Context(), presses); !errors.Is(err, errWindowLost) {
+	session := d.session()
+	session.board.Work([]work.Item{{ID: "1", Status: work.Doing, Title: "mute"}})
+	if err := session.follow(t.Context(), presses); !errors.Is(err, errWindowLost) {
 		t.Errorf("a window that disappeared gave %v", err)
 	}
 	if !d.awake || !d.shown.ListOpen {

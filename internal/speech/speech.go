@@ -96,6 +96,9 @@ func (e *Ears) read(sound []float32) string {
 	return stream.GetResult().Text
 }
 
+// Speaking reports whether someone is in the middle of a sentence.
+func (e *Ears) Speaking() bool { return e.detector.IsSpeech() }
+
 func (e *Ears) Forget() {
 	e.detector.Reset()
 	e.recent, e.heard = e.recent[:0], 0

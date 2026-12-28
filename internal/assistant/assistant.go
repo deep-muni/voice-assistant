@@ -35,11 +35,13 @@ type Assistant struct {
 	desktop      Doer
 	model        models.Model
 	now          func() time.Time
+	callsYou     string
 	conversation []models.Message
 }
 
-func New(desktop Doer, model models.Model, now func() time.Time) *Assistant {
-	return &Assistant{desktop: desktop, model: model, now: now}
+// New takes how to address the user, such as "sir", or nothing.
+func New(desktop Doer, model models.Model, now func() time.Time, callsYou string) *Assistant {
+	return &Assistant{desktop: desktop, model: model, now: now, callsYou: callsYou}
 }
 
 // Reply is what to say, and whether everything asked for was done.
@@ -59,20 +61,33 @@ func (a *Assistant) Answer(ctx context.Context, request string) Reply {
 func (a *Assistant) handle(ctx context.Context, request string) Reply {
 	understood, certain := commands.Understand(request)
 	if !certain {
-		return a.askModel(ctx)
+		return a.askModel(ctx, cannotDoIt)
 	}
 	var said []string
 	for _, command := range understood {
 		result, err := a.do(ctx, command)
 		if errors.Is(err, desktop.ErrUnknownName) && len(said) == 0 {
-			return a.askModel(ctx)
+			return a.askModel(ctx, cannotFindIt)
 		}
 		if err != nil {
-			return Reply{Text: strings.Join(append(said, explain(err)), " ")}
+			return a.reply(append(said, explain(err)), false)
 		}
 		said = append(said, result)
 	}
-	return Reply{Text: strings.Join(said, " "), Worked: true}
+	return a.reply(said, true)
+}
+
+func (a *Assistant) reply(said []string, worked bool) Reply {
+	return Reply{Text: Address(strings.Join(said, " "), a.callsYou), Worked: worked}
+}
+
+// Address ends a text with how the user is addressed.
+func Address(text, callsYou string) string {
+	if callsYou == "" || text == "" {
+		return text
+	}
+	words := strings.TrimRight(text, ".?!")
+	return words + ", " + callsYou + text[len(words):]
 }
 
 func (a *Assistant) do(ctx context.Context, command commands.Command) (string, error) {
@@ -87,32 +102,40 @@ func (a *Assistant) do(ctx context.Context, command commands.Command) (string, e
 }
 
 // askModel lets the model take one step after another, telling it how each went, until it has no more to ask for.
-func (a *Assistant) askModel(ctx context.Context) Reply {
+// Without a model, it answers with otherwise.
+func (a *Assistant) askModel(ctx context.Context, otherwise string) Reply {
 	conversation := slices.Clone(a.conversation)
 	var done steps
 	for len(done.calls) < mostSteps {
-		answer, err := a.model.Ask(ctx, models.Question{Instructions: instructions, Conversation: conversation, Tools: tools()})
+		answer, err := a.model.Ask(ctx, models.Question{Instructions: a.instructions(), Conversation: conversation, Tools: tools()})
 		if err != nil {
 			slog.Error("no answer to a request", "steps", len(done.calls), "error", err)
-			return done.failed(cannotDoIt)
+			return a.reply(append(done.said, otherwise), false)
 		}
 		if len(answer.Calls) == 0 && len(done.calls) == 0 {
 			return Reply{Text: answer.Text, Worked: true}
 		}
 		if len(answer.Calls) == 0 || done.include(answer.Calls[0]) {
-			return done.worked()
+			return a.reply(done.said, true)
 		}
 		conversation = append(conversation, models.Message{From: models.Assistant, Text: answer.Text, Calls: answer.Calls})
 		for _, call := range answer.Calls[:min(len(answer.Calls), mostSteps-len(done.calls))] {
 			result, err := a.carryOut(ctx, call)
 			if err != nil {
-				return done.failed(explain(err))
+				return a.reply(append(done.said, explain(err)), false)
 			}
 			done.add(call, result)
 			conversation = append(conversation, models.Message{From: models.Computer, Text: result, CallID: call.ID})
 		}
 	}
-	return done.worked()
+	return a.reply(done.said, true)
+}
+
+func (a *Assistant) instructions() string {
+	if a.callsYou == "" {
+		return instructions
+	}
+	return instructions + "\nAddress the user as \"" + a.callsYou + "\", sparingly."
 }
 
 func (a *Assistant) carryOut(ctx context.Context, call models.Call) (string, error) {
@@ -140,10 +163,6 @@ func (s *steps) include(call models.Call) bool {
 		return earlier.Tool == call.Tool && string(earlier.Arguments) == string(call.Arguments)
 	})
 }
-
-func (s *steps) worked() Reply { return Reply{Text: strings.Join(s.said, " "), Worked: true} }
-
-func (s *steps) failed(why string) Reply { return Reply{Text: strings.Join(append(s.said, why), " ")} }
 
 func explain(err error) string {
 	var whichOne desktop.WhichOneError

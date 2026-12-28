@@ -70,7 +70,7 @@ func quarterPastNine() time.Time { return time.Date(2026, 12, 28, 9, 15, 0, 0, t
 
 func answer(t *testing.T, on *screen, model *scripted, request, want string) {
 	t.Helper()
-	if got := New(on, model, quarterPastNine).Answer(context.Background(), request).Text; got != want {
+	if got := New(on, model, quarterPastNine, "").Answer(context.Background(), request).Text; got != want {
 		t.Errorf("%q was answered with %q, want %q", request, got, want)
 	}
 }
@@ -138,7 +138,7 @@ func TestWhatAModelMakesUpIsRefused(t *testing.T) {
 	inventions := []models.Call{call("delete_files", `{}`), call("open_app", `{}`), call("open_app", `nonsense`), call("change_volume", `{"change":"explode"}`)}
 	for _, invention := range inventions {
 		pc := &screen{}
-		said := New(pc, asksFor(invention), quarterPastNine).Answer(context.Background(), "surprise me").Text
+		said := New(pc, asksFor(invention), quarterPastNine, "").Answer(context.Background(), "surprise me").Text
 		if !strings.HasPrefix(said, somethingWent) || len(pc.done) > 0 {
 			t.Errorf("%s: said %q, did %+v", invention.Tool, said, pc.done)
 		}
@@ -148,7 +148,7 @@ func TestWhatAModelMakesUpIsRefused(t *testing.T) {
 func TestARunawayModelIsCutOff(t *testing.T) {
 	pc := &screen{}
 	louder := slices.Repeat([]models.Call{call("change_volume", `{"change":"up"}`)}, mostSteps+3)
-	New(pc, &scripted{answers: []models.Answer{{Calls: louder}}}, quarterPastNine).Answer(context.Background(), "much louder now, a lot")
+	New(pc, &scripted{answers: []models.Answer{{Calls: louder}}}, quarterPastNine, "").Answer(context.Background(), "much louder now, a lot")
 	if len(pc.done) != mostSteps {
 		t.Errorf("took %d steps, want %d", len(pc.done), mostSteps)
 	}
@@ -161,7 +161,7 @@ func TestJarvisAsksWhichAppIsMeant(t *testing.T) {
 
 func TestAFollowUpCanReferToAnEarlierCommand(t *testing.T) {
 	model := says("Sure.")
-	jarvis := New(&screen{apps: []string{"notepad"}}, model, quarterPastNine)
+	jarvis := New(&screen{apps: []string{"notepad"}}, model, quarterPastNine, "")
 	jarvis.Answer(context.Background(), "open notepad")
 	jarvis.Answer(context.Background(), "now make that one bigger please, thanks")
 	if told := model.asked[0].Conversation; len(told) != 3 || told[0].Text != "open notepad" {
@@ -179,7 +179,7 @@ func TestAFailedCommandIsExplained(t *testing.T) {
 
 func TestOnlyTheLatestPartOfALongConversationIsSent(t *testing.T) {
 	model := says("Yes.")
-	jarvis := New(&screen{}, model, quarterPastNine)
+	jarvis := New(&screen{}, model, quarterPastNine, "")
 	for i := range mostRemembered + 5 {
 		jarvis.Answer(context.Background(), fmt.Sprintf("tell me about number %d", i))
 	}
@@ -208,8 +208,33 @@ func TestWhatWasDoneBeforeAFailureIsStillReported(t *testing.T) {
 func TestJarvisKnowsWhetherItWorked(t *testing.T) {
 	pc := &screen{apps: []string{"notepad"}}
 	for request, worked := range map[string]bool{"open notepad": true, "open nothing": false, "why is the sky blue": false} {
-		if reply := New(pc, &scripted{err: models.ErrNoModel}, quarterPastNine).Answer(t.Context(), request); reply.Worked != worked {
+		if reply := New(pc, &scripted{err: models.ErrNoModel}, quarterPastNine, "").Answer(t.Context(), request); reply.Worked != worked {
 			t.Errorf("%q worked is %t: %s", request, reply.Worked, reply.Text)
 		}
+	}
+}
+
+func TestJarvisAddressesTheUserOnceInEveryAnswer(t *testing.T) {
+	for request, want := range map[string]string{
+		"what time is it":             "It's 9:15 AM, sir.",
+		"open notepad and turn it up": "Done open app. Done change volume, sir.",
+		"open the moon":               "Sorry, I couldn't find that on this computer, sir.",
+		"write me a poem":             "Sorry, I can't do that yet, sir.",
+	} {
+		jarvis := New(&screen{apps: []string{"notepad"}}, &scripted{err: models.ErrNoModel}, quarterPastNine, "sir")
+		if got := jarvis.Answer(t.Context(), request).Text; got != want {
+			t.Errorf("%q got %q, want %q", request, got, want)
+		}
+	}
+}
+
+func TestAModelChoosesItselfWhenToAddressTheUser(t *testing.T) {
+	model := says("Paris, sir. It has been the capital for centuries.")
+	jarvis := New(&screen{}, model, quarterPastNine, "sir")
+	if got := jarvis.Answer(t.Context(), "what is the capital of France").Text; got != "Paris, sir. It has been the capital for centuries." {
+		t.Errorf("got %q", got)
+	}
+	if !strings.Contains(model.asked[0].Instructions, `Address the user as "sir"`) {
+		t.Error("the model was not told how to address the user")
 	}
 }

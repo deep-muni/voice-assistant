@@ -1,3 +1,6 @@
+# How Jarvis addresses you. Leave it empty for nothing.
+calls_you = "sir"
+
 # Which AI models Jarvis may use. Plain commands such as "open notepad" need none.
 #
 # To add one, copy a [models.NAME] block and put NAME in [jobs].
@@ -27,8 +30,8 @@ dotnet = "dotnet.exe"
 
 [voice]
 name = "Jarvis"
-# After an answer, how long you can go on without saying the name.
-stays_awake_seconds = 20
+# After an answer, how long you have to start your next sentence without saying the name.
+stays_awake_seconds = 8
 # The folder with the speech models. A relative path starts at the jarvis program.
 models = "models"
 # The online voice, from Microsoft: what Jarvis says is sent there to be read aloud. It needs the internet.

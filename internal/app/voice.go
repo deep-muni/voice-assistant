@@ -23,7 +23,7 @@ const (
 	onlineVoiceProgram = "jarvis.audio.online_voice_server"
 )
 
-func converseAloud(ctx context.Context, settings voiceSettings, folder string, helper *desktop.Helper, jarvis *assistant.Assistant, windowCommand []string) error {
+func converseAloud(ctx context.Context, settings voiceSettings, greeting string, folder string, helper *desktop.Helper, jarvis *assistant.Assistant, windowCommand []string) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	ears, reader, closeSpeech, err := openSpeech(settings, folder)
@@ -41,17 +41,19 @@ func converseAloud(ctx context.Context, settings voiceSettings, folder string, h
 	session := newSession(jarvis, window.Show)
 	session.logsWords = settings.LogWords
 	conversation := &voice.Conversation{
-		Name:       settings.Name,
-		StaysAwake: time.Duration(settings.StaysAwakeSeconds) * time.Second,
-		Ears:       movingEars{Ears: ears, move: window.Hear},
-		Mouth:      mouth{voice: reader, says: session.board.Says, move: window.Hear},
-		Answer:     session.carryOut,
-		InCall:     desktop.WatchCalls(ctx, helper.MicrophoneUsers, settings.NotCalls).InCall,
-		Attends:    session.board.Attention,
+		Name:        settings.Name,
+		Greeting:    greeting,
+		StaysAwake:  time.Duration(settings.StaysAwakeSeconds) * time.Second,
+		Ears:        movingEars{Ears: ears, move: window.Hear, louder: &sound.Gain{}},
+		HearingRate: speech.HearingRate,
+		Mouth:       mouth{voice: reader, says: session.board.Says, move: window.Hear},
+		Answer:      session.carryOut,
+		InCall:      desktop.WatchCalls(ctx, helper.MicrophoneUsers, settings.NotCalls).InCall,
+		Attends:     session.board.Attention,
 	}
 	session.voice = conversation
 	// The answer to its name alone should come at once.
-	go func() { _, _ = reader.Speak(ctx, voice.Greeting) }()
+	go func() { _, _ = reader.Speak(ctx, greeting) }()
 	closed := make(chan error, 1)
 	go func() {
 		defer cancel()
@@ -107,10 +109,12 @@ func within(folder, path string) string {
 // movingEars let the orb move with what they hear.
 type movingEars struct {
 	*speech.Ears
-	move func(level float64)
+	move   func(level float64)
+	louder *sound.Gain
 }
 
 func (e movingEars) Hear(chunk []float32) (string, bool) {
+	chunk = e.louder.Apply(chunk)
 	e.move(sound.Level(chunk))
 	return e.Ears.Hear(chunk)
 }
@@ -121,7 +125,7 @@ type mouth struct {
 	move  func(level float64)
 }
 
-func (m mouth) Say(ctx context.Context, text string) error {
+func (m mouth) Say(ctx context.Context, text string, starts func(sound []float32, rate int)) error {
 	started := time.Now()
 	spoken, err := m.voice.Speak(ctx, text)
 	if err != nil {
@@ -132,8 +136,10 @@ func (m mouth) Say(ctx context.Context, text string) error {
 	defer m.says("")
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
-	go moveAlong(ctx, spoken.Sound, spoken.Rate, m.move)
-	return sound.Play(ctx, spoken.Sound, spoken.Rate)
+	words := voice.LongerPauses(spoken.Sound, spoken.Rate)
+	go moveAlong(ctx, words, spoken.Rate, m.move)
+	starts(words, spoken.Rate)
+	return sound.Play(ctx, words, spoken.Rate)
 }
 
 // moveAlong lets the orb move with what is being said.

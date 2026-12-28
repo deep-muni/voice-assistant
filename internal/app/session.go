@@ -36,24 +36,23 @@ func newSession(jarvis answerer, show func(screen.State)) *session {
 	return &session{jarvis: jarvis, board: board, queue: work.NewQueue(board.Work)}
 }
 
-// carryOut returns what to say, which is nothing when the user stopped it.
-func (s *session) carryOut(ctx context.Context, request string) string {
+// carryOut returns what to say, which is nothing when the user stopped it, and whether it was done.
+func (s *session) carryOut(ctx context.Context, request string) (answer string, worked bool) {
 	var reply assistant.Reply
 	asked := time.Now()
-	err := s.queue.Do(ctx, request, func(ctx context.Context) bool {
+	err := s.queue.Do(ctx, request, func(ctx context.Context) {
 		reply = s.jarvis.Answer(ctx, request)
 		if ctx.Err() != nil {
 			reply = assistant.Reply{Text: "Stopped.", Worked: true}
 		}
 		s.board.Result(reply.Text, reply.Worked)
-		return reply.Worked
 	})
 	if err != nil {
-		return ""
+		return "", false
 	}
 	s.log(request, reply, time.Since(asked))
 	fmt.Printf("You: %s\nJarvis: %s\n", request, reply.Text)
-	return reply.Text
+	return reply.Text, reply.Worked
 }
 
 func (s *session) log(request string, reply assistant.Reply, took time.Duration) {

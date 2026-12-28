@@ -52,8 +52,16 @@ type result struct {
 func NewBoard(show func(State)) *Board { return &Board{show: show, items: []work.Item{}} }
 
 func (b *Board) Attention(now voice.Attention) { b.change(func() { b.attention = now }) }
-func (b *Board) Work(items []work.Item)        { b.change(func() { b.items = items }) }
-func (b *Board) ToggleList()                   { b.change(func() { b.listOpen = !b.listOpen }) }
+
+// Work shows what is being done and what waits. The list closes when nothing is left on it.
+func (b *Board) Work(items []work.Item) {
+	b.change(func() {
+		b.items = items
+		b.listOpen = b.listOpen && len(items) > 0
+	})
+}
+
+func (b *Board) ToggleList() { b.change(func() { b.listOpen = !b.listOpen && len(b.items) > 0 }) }
 
 // Says shows what Jarvis is saying, until it is told that nothing is said any more.
 func (b *Board) Says(text string) {

@@ -65,12 +65,13 @@ build/jarvis/jarvis -test-models                           # try the AI models i
 
 What it can do: open apps; bring forward, arrange, minimise and maximise windows; switch desktops; change the volume; tell the time and date. Anything else needs an AI model, set in `jarvis.toml`.
 
-- **The window** shows what Jarvis hears and does. When idle it is only the orb; point at it to type. The orb shows what it is doing: blue while it listens, violet while it thinks, green while it speaks. Drag the orb to any place on any screen, and it stays there; the arrow keys move it too. Press the orb to talk without its name, Stop to end what it is doing, and the number for the list of work. It needs Microsoft's WebView2, which comes with Windows 11.
+- **The window** shows what Jarvis hears and does. When idle it is only the orb; point at it to type. The orb shows what it is doing: blue while it listens, violet while it thinks, green while it speaks. Drag the orb to any place on any screen, and it stays there; the arrow keys move it too. Press the orb to talk without its name, Stop to end what it is doing, and the number, which appears only while there is work, for the list of what is being done and what waits. It needs Microsoft's WebView2, which comes with Windows 11.
+- **Talking**: say “Jarvis” and what you want. After an answer you have a few seconds to go on without the name; otherwise it reacts to nothing but its name. Talk over it to interrupt it, and say “stop”, “thank you” or “stand by” to end the conversation. `calls_you` in `jarvis.toml` sets how it addresses you.
 - **In the background**: `bin/background on` starts Jarvis whenever you sign in to Windows, without a terminal, and again if it fails. The ✕ in the window closes it until you next sign in. `bin/background start` opens it again, `off` stops it from starting by itself, `status` tells how it stands. It never listens without its window.
 - **Privacy**: hearing runs on this computer. What Jarvis says is sent to Microsoft to be read aloud; empty `online` in `jarvis.toml` to use the voice on this computer instead. Speech that is not meant for Jarvis is not shown or kept, and it does not listen while another app uses the microphone. Requests go to an AI model only when their wording is not enough, and only to the one in your settings.
 - **Log**: `build/jarvis/jarvis.log` holds what you asked, what Jarvis answered, how long it took, and every failure or crash. It stays on this computer, and only you can read it. When Jarvis starts and it is over 5 MB, a new one begins and one old one is kept. Set `log_words = false` in `jarvis.toml` to leave the words out. To follow it: `tail -f build/jarvis/jarvis.log`.
 - **No exe is added to Windows**: Microsoft's own `dotnet` runs a small package from this folder. WebView2 keeps its files in `%LOCALAPPDATA%\VoiceAssistant`.
-- **Not yet**: interrupting it by voice, clicking and typing in apps, handing work to Claude Code.
+- **Not yet**: clicking and typing in apps, handing work to Claude Code.
 
 ### How it is built
 

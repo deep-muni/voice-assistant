@@ -3,7 +3,6 @@ export const groups = [
   { status: 'needs-you', title: 'Needs you' },
   { status: 'doing', title: 'Doing now' },
   { status: 'next', title: 'Up next' },
-  { status: 'done', title: 'Finished' },
 ]
 
 export function grouped(work) {
@@ -12,11 +11,8 @@ export function grouped(work) {
     .filter((group) => group.items.length > 0)
 }
 
-export const pending = (work) => work.filter((item) => item.status !== 'done')
-
 export function summary(work) {
   const waiting = work.filter((item) => item.status === 'needs-you').length
-  const open = pending(work).length
-  if (waiting > 0) return `${waiting} ${waiting === 1 ? 'needs' : 'need'} you, ${open} pending`
-  return open > 0 ? `${open} pending` : 'Nothing pending'
+  if (waiting > 0) return `${waiting} ${waiting === 1 ? 'needs' : 'need'} you, ${work.length} pending`
+  return `${work.length} pending`
 }

@@ -9,6 +9,7 @@ import (
 )
 
 type settings struct {
+	CallsYou  string                    `toml:"calls_you"`
 	Models    map[string]models.Setting `toml:"models"`
 	Jobs      jobs                      `toml:"jobs"`
 	Nicknames map[string]string         `toml:"nicknames"`

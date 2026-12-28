@@ -1,8 +1,7 @@
 import { orb } from './orb.js'
-import { grouped, pending, summary } from './work.js'
+import { grouped, summary } from './work.js'
 
 const shapes = {
-  done: '<path d="m6 12.5 4 4 8-8.5"/>',
   next: '<circle cx="12" cy="12" r="3"/>',
   doing: '<path class="turning" d="M12 5a7 7 0 1 1-6.6 4.6"/>',
   stop: '<rect x="8" y="8" width="8" height="8" rx="1.5" fill="currentColor"/>',
@@ -145,7 +144,6 @@ export function mount(root, does) {
   function show(state) {
     const focused = document.activeElement?.dataset?.testid
     const idle = state.mode === 'idle'
-    const waiting = pending(state.work).length
     current = state
     root.dataset.mode = state.mode
     light.look(idle && state.paused ? 'paused' : state.mode)
@@ -155,8 +153,8 @@ export function mount(root, does) {
     label.textContent = state.step ?? labels[state.mode] ?? ''
     text.textContent = idle ? '' : state.text
     stop.hidden = !['listening', 'working', 'speaking', 'asking'].includes(state.mode)
-    count.replaceChildren(String(waiting))
-    count.classList.toggle('none', waiting === 0)
+    count.hidden = state.work.length === 0
+    count.replaceChildren(String(state.work.length))
     count.setAttribute('aria-expanded', String(state.listOpen))
     count.setAttribute('aria-label', `Work list: ${summary(state.work)}`)
     panel.replaceChildren(...(state.listOpen ? [workList(state.work, does)] : asks(state.work, does)))
@@ -183,9 +181,8 @@ function workList(work, does) {
   const lists = grouped(work).map((group) => make('section', { class: group.status },
     make('h3', {}, group.title),
     make('ul', {}, ...group.items.map((item) => row(item, does)))))
-  const empty = make('p', { class: 'empty', 'data-testid': 'work-empty-state' }, 'Ask for something and it shows up here.')
   return make('section', { id: 'work-list', class: 'work', 'aria-label': 'Work list' },
-    make('h2', {}, summary(work)), ...(lists.length > 0 ? lists : [empty]))
+    make('h2', {}, summary(work)), ...lists)
 }
 
 function row(item, does) {
@@ -196,7 +193,7 @@ function row(item, does) {
       make('strong', {}, item.title),
       make('span', {}, item.detail),
       item.steps ? stepsOf(item) : null),
-    item.status === 'done' ? null : cancel(item, does))
+    cancel(item, does))
 }
 
 function stepsOf(item) {

@@ -80,15 +80,15 @@ func TestAMicrophoneThatNeverComesBackIsReported(t *testing.T) {
 }
 
 func TestAQuietVoiceIsMadeLouderAndALoudOneIsNot(t *testing.T) {
-	var level gain
-	if got := level.apply([]float32{0.05, -0.05}); got[0] < 0.49 || got[1] > -0.49 {
+	var level Gain
+	if got := level.Apply([]float32{0.05, -0.05}); got[0] < 0.49 || got[1] > -0.49 {
 		t.Errorf("quiet became %v", got)
 	}
-	if got := level.apply([]float32{1}); got[0] != 0.5 {
+	if got := level.Apply([]float32{1}); got[0] != 0.5 {
 		t.Errorf("loud became %v", got)
 	}
-	var silent gain
-	if got := silent.apply([]float32{0, 0}); got[0] != 0 {
+	var silent Gain
+	if got := silent.Apply([]float32{0, 0}); got[0] != 0 {
 		t.Errorf("silence became %v", got)
 	}
 }
