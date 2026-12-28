@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Runs on any .NET from 8 up, so it uses whichever Windows already has. No exe is made: "dotnet jarvis-desktop.dll" starts it. -->
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <RollForward>LatestMajor</RollForward>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <UseAppHost>false</UseAppHost>
+    <LangVersion>latest</LangVersion>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>jarvis-desktop</AssemblyName>
+    <RootNamespace>Jarvis.Desktop</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <MSBuildTreatWarningsAsErrors>true</MSBuildTreatWarningsAsErrors>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <DebugType>none</DebugType>
+    <CopyDocumentationFilesFromPackages>false</CopyDocumentationFilesFromPackages>
+    <AllowedReferenceRelatedFileExtensions>none</AllowedReferenceRelatedFileExtensions>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Only the core of WebView2: the rest is for WPF and Windows Forms, which the plain .NET runtime does not have. -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" GeneratePathProperty="true" ExcludeAssets="build;buildTransitive;compile;runtime" />
+    <Reference Include="$(PkgMicrosoft_Web_WebView2)/lib_manual/netcoreapp3.0/Microsoft.Web.WebView2.Core.dll" />
+    <EmbeddedResource Include="../../ui/*.html;../../ui/*.css;../../ui/*.js" Exclude="../../ui/preview.html;../../ui/*.test.js" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>
