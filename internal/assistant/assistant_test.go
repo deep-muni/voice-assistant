@@ -1,0 +1,215 @@
+package assistant
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/deep-muni/voice-assistant/internal/commands"
+	"github.com/deep-muni/voice-assistant/internal/desktop"
+	"github.com/deep-muni/voice-assistant/internal/models"
+)
+
+// screen is a working stand-in: it knows some apps and remembers what was done.
+type screen struct {
+	apps   []string
+	done   []commands.Command
+	broken error
+}
+
+func (s *screen) Do(_ context.Context, command commands.Command) (string, error) {
+	if s.broken != nil {
+		return "", s.broken
+	}
+	if command.Kind == commands.OpenApp && !slices.Contains(s.apps, command.Target) {
+		return "", fmt.Errorf("app: %w", desktop.ErrUnknownName)
+	}
+	s.done = append(s.done, command)
+	return "Done " + string(command.Kind) + ".", nil
+}
+
+// scripted gives its answers one after another and has nothing more to ask for after the last.
+type scripted struct {
+	answers []models.Answer
+	err     error
+	asked   []models.Question
+}
+
+func (s *scripted) Ask(_ context.Context, question models.Question) (models.Answer, error) {
+	question.Conversation = slices.Clone(question.Conversation)
+	s.asked = append(s.asked, question)
+	if s.err != nil {
+		return models.Answer{}, s.err
+	}
+	if len(s.asked) > len(s.answers) {
+		return models.Answer{Text: "All done."}, nil
+	}
+	return s.answers[len(s.asked)-1], nil
+}
+
+func says(text string) *scripted { return &scripted{answers: []models.Answer{{Text: text}}} }
+
+func asksFor(steps ...models.Call) *scripted {
+	model := &scripted{}
+	for _, step := range steps {
+		model.answers = append(model.answers, models.Answer{Calls: []models.Call{step}})
+	}
+	return model
+}
+
+func call(tool, arguments string) models.Call {
+	return models.Call{Tool: tool, Arguments: json.RawMessage(arguments)}
+}
+
+func quarterPastNine() time.Time { return time.Date(2026, 12, 28, 9, 15, 0, 0, time.UTC) }
+
+func answer(t *testing.T, on *screen, model *scripted, request, want string) {
+	t.Helper()
+	if got := New(on, model, quarterPastNine).Answer(context.Background(), request).Text; got != want {
+		t.Errorf("%q was answered with %q, want %q", request, got, want)
+	}
+}
+
+func TestAPlainCommandNeverReachesTheModel(t *testing.T) {
+	pc, model := &screen{apps: []string{"notepad"}}, &scripted{}
+	answer(t, pc, model, "Open Notepad.", "Done open app.")
+	if len(model.asked) > 0 {
+		t.Error("the model was asked")
+	}
+}
+
+func TestTheTimeAndDateAreTold(t *testing.T) {
+	answer(t, &screen{}, &scripted{}, "What time is it?", "It's 9:15 AM.")
+	answer(t, &screen{}, &scripted{}, "What's the date?", "It's Monday, 28 December.")
+}
+
+func TestAQuestionIsAnsweredByTheModel(t *testing.T) {
+	answer(t, &screen{}, says("Because of scattering."), "Why is the sky blue?", "Because of scattering.")
+}
+
+func TestAnUnknownAppIsLeftToTheModel(t *testing.T) {
+	model := says("I can't start servers yet.")
+	answer(t, &screen{}, model, "start my servers", "I can't start servers yet.")
+}
+
+func TestTheModelTakesOneStepAfterAnother(t *testing.T) {
+	pc := &screen{apps: []string{"Paint"}}
+	model := asksFor(call("open_app", `{"name":"Paint"}`), call("arrange_window", `{"name":"Paint","place":"left"}`))
+	answer(t, pc, model, "open paint and put it on the left", "Done open app. Done arrange window.")
+	if want := (commands.Command{Kind: commands.Arrange, Target: "Paint", Value: "left"}); pc.done[1] != want {
+		t.Errorf("did %+v", pc.done)
+	}
+	told := model.asked[1].Conversation
+	if last := told[len(told)-1]; last.From != models.Computer || last.Text != "Done open app." {
+		t.Errorf("the model was told %+v", last)
+	}
+}
+
+func TestSeveralStepsAskedForAtOnceAreAllTaken(t *testing.T) {
+	pc := &screen{apps: []string{"Paint"}}
+	both := []models.Call{call("open_app", `{"name":"Paint"}`), call("change_volume", `{"change":"mute"}`)}
+	answer(t, pc, &scripted{answers: []models.Answer{{Calls: both}}}, "open paint and mute the sound", "Done open app. Done change volume.")
+}
+
+func TestStepsAfterAFailedOneAreNotTaken(t *testing.T) {
+	pc := &screen{}
+	model := asksFor(call("open_app", `{"name":"Nothing"}`), call("change_volume", `{"change":"up"}`))
+	answer(t, pc, model, "open nothing and turn it up", "Sorry, I couldn't find that on this computer.")
+	if len(pc.done) > 0 {
+		t.Errorf("went on with %+v", pc.done)
+	}
+}
+
+func TestAStepTheModelRepeatsIsTakenOnce(t *testing.T) {
+	pc := &screen{}
+	quieter := call("change_volume", `{"change":"down"}`)
+	answer(t, pc, asksFor(quieter, quieter), "it's too loud in here", "Done change volume.")
+	if len(pc.done) != 1 {
+		t.Errorf("did %+v", pc.done)
+	}
+}
+
+func TestWhatAModelMakesUpIsRefused(t *testing.T) {
+	inventions := []models.Call{call("delete_files", `{}`), call("open_app", `{}`), call("open_app", `nonsense`), call("change_volume", `{"change":"explode"}`)}
+	for _, invention := range inventions {
+		pc := &screen{}
+		said := New(pc, asksFor(invention), quarterPastNine).Answer(context.Background(), "surprise me").Text
+		if !strings.HasPrefix(said, somethingWent) || len(pc.done) > 0 {
+			t.Errorf("%s: said %q, did %+v", invention.Tool, said, pc.done)
+		}
+	}
+}
+
+func TestARunawayModelIsCutOff(t *testing.T) {
+	pc := &screen{}
+	louder := slices.Repeat([]models.Call{call("change_volume", `{"change":"up"}`)}, mostSteps+3)
+	New(pc, &scripted{answers: []models.Answer{{Calls: louder}}}, quarterPastNine).Answer(context.Background(), "much louder now, a lot")
+	if len(pc.done) != mostSteps {
+		t.Errorf("took %d steps, want %d", len(pc.done), mostSteps)
+	}
+}
+
+func TestJarvisAsksWhichAppIsMeant(t *testing.T) {
+	pc := &screen{broken: desktop.WhichOneError{Apps: []string{"Word", "WordPad"}}}
+	answer(t, pc, &scripted{}, "open word", "Which one: Word and WordPad?")
+}
+
+func TestAFollowUpCanReferToAnEarlierCommand(t *testing.T) {
+	model := says("Sure.")
+	jarvis := New(&screen{apps: []string{"notepad"}}, model, quarterPastNine)
+	jarvis.Answer(context.Background(), "open notepad")
+	jarvis.Answer(context.Background(), "now make that one bigger please, thanks")
+	if told := model.asked[0].Conversation; len(told) != 3 || told[0].Text != "open notepad" {
+		t.Errorf("the model was told %+v", told)
+	}
+}
+
+func TestWithoutAModelJarvisSaysItCannotDoIt(t *testing.T) {
+	answer(t, &screen{}, &scripted{err: models.ErrNoModel}, "write me a poem", "Sorry, I can't do that yet.")
+}
+
+func TestAFailedCommandIsExplained(t *testing.T) {
+	answer(t, &screen{broken: errors.New("Windows blocked it.")}, &scripted{}, "mute", "Sorry, that didn't work. Windows blocked it.")
+}
+
+func TestOnlyTheLatestPartOfALongConversationIsSent(t *testing.T) {
+	model := says("Yes.")
+	jarvis := New(&screen{}, model, quarterPastNine)
+	for i := range mostRemembered + 5 {
+		jarvis.Answer(context.Background(), fmt.Sprintf("tell me about number %d", i))
+	}
+	last := model.asked[len(model.asked)-1].Conversation
+	if len(last) != mostRemembered || !strings.HasSuffix(last[len(last)-1].Text, "14") {
+		t.Errorf("sent %d messages, ending with %+v", len(last), last[len(last)-1])
+	}
+}
+
+func TestSeveralPlainCommandsNeedNoModel(t *testing.T) {
+	pc, model := &screen{apps: []string{"calculator"}}, &scripted{}
+	answer(t, pc, model, "open calculator and put it on the left", "Done open app. Done arrange window.")
+	if len(model.asked) > 0 {
+		t.Error("the model was asked")
+	}
+}
+
+func TestWhatWasDoneBeforeAFailureIsStillReported(t *testing.T) {
+	model := &scripted{}
+	answer(t, &screen{}, model, "mute and open nothing", "Done change volume. Sorry, I couldn't find that on this computer.")
+	if len(model.asked) > 0 {
+		t.Error("the model was asked to start over")
+	}
+}
+
+func TestJarvisKnowsWhetherItWorked(t *testing.T) {
+	pc := &screen{apps: []string{"notepad"}}
+	for request, worked := range map[string]bool{"open notepad": true, "open nothing": false, "why is the sky blue": false} {
+		if reply := New(pc, &scripted{err: models.ErrNoModel}, quarterPastNine).Answer(t.Context(), request); reply.Worked != worked {
+			t.Errorf("%q worked is %t: %s", request, reply.Worked, reply.Text)
+		}
+	}
+}
