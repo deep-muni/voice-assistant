@@ -5,6 +5,8 @@ root=$(dirname "$(dirname "$(readlink -f "$0")")")
 program=$root/build/jarvis/jarvis
 lock=${XDG_RUNTIME_DIR:-/tmp}/jarvis-background.lock
 startup='HKCU\Software\Microsoft\Windows\CurrentVersion\Run'
+# Windows programs complain when they are started from a folder of Linux, so they start from their own.
+windows=$(dirname "$(command -v cmd.exe)")
 # Part of WSL, made by Microsoft: it starts a program in WSL without showing a terminal.
 launcher='%ProgramFiles%\WSL\wslg.exe'
 launched="-d $WSL_DISTRO_NAME --cd ~ -- \"$root/bin/background\" run"
@@ -21,9 +23,9 @@ is_running() { ! flock -n "$lock" true; }
 start() {
   [ -x "$program" ] || { echo "Run bin/build first." >&2; exit 1; }
   if is_running; then echo "Jarvis is already running."; return; fi
-  found=$(cd /mnt/c && cmd.exe /c "echo $launcher" 2> /dev/null | tr -d '\r')
+  found=$(cd "$windows" && cmd.exe /c "echo $launcher" 2> /dev/null | tr -d '\r')
   # The launcher stays as long as Jarvis does.
-  (cd /mnt/c && setsid -f "$(wslpath "$found")" -d "$WSL_DISTRO_NAME" --cd '~' -- "$root/bin/background" run > /dev/null 2>&1 < /dev/null)
+  (cd "$windows" && setsid -f "$(wslpath "$found")" -d "$WSL_DISTRO_NAME" --cd '~' -- "$root/bin/background" run > /dev/null 2>&1 < /dev/null)
   echo "Jarvis is starting. Its orb appears in a few seconds, where you left it."
 }
 
@@ -43,7 +45,7 @@ status() {
   if is_running; then echo "Running now: yes"; else echo "Running now: no"; fi
 }
 
-in_powershell() { (cd /mnt/c && powershell.exe -NoProfile -Command -) | tr -d '\r'; }
+in_powershell() { (cd "$windows" && powershell.exe -NoProfile -Command -) | tr -d '\r'; }
 
 as_powershell_text() { printf "'%s'" "$(printf %s "$1" | sed "s/'/''/g")"; }
 
