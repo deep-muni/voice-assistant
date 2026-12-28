@@ -254,7 +254,7 @@ func TestJarvisStaysAwakeAndSilentWhenNothingIsAsked(t *testing.T) {
 }
 
 func TestADismissalEndsTheConversation(t *testing.T) {
-	for _, words := range []string{"Stop.", "Jarvis, stop!", "Thank you, Jarvis.", "Never mind.", "That's all.", "Jarvis, can you stand by?", "Go to standby mode.", "Okay, bye bye.", "Bye-bye, Jarvis.", "Okay thanks, stand by.", "Goodbye.", "You can go to sleep now.", "Alright, that's all for now."} {
+	for _, words := range []string{"Stop.", "Jarvis, stop!", "Thank you, Jarvis.", "Never mind.", "That's all.", "Jarvis, can you stand by?", "Go to standby mode.", "Okay, bye bye.", "Bye-bye, Jarvis.", "Okay thanks, stand by.", "Goodbye.", "You can go to sleep now.", "Alright, that's all for now.", "Stand by, don't listen to me.", "Don't listen to me.", "Jarvis, stop listening to me."} {
 		r := &room{sentences: []string{"Jarvis, open notepad.", words, "Hello everyone."}}
 		r.speak(t)
 		expectAsked(t, r, "open notepad.")

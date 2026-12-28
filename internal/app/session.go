@@ -16,8 +16,12 @@ import (
 	"github.com/deep-muni/voice-assistant/internal/work"
 )
 
+// mostNews is far more than can end while nobody listens.
+const mostNews = 50
+
 type answerer interface {
 	Answer(ctx context.Context, request string) assistant.Reply
+	Report(ctx context.Context, title, said string) string
 }
 
 type listener interface {
@@ -40,13 +44,15 @@ type session struct {
 	asked atomic.Int64
 	// wanted is the request that a question was asked for. A "yes" goes on with it.
 	wanted atomic.Pointer[string]
+	// news are told by voice when nobody is talking.
+	news chan func(ctx context.Context) string
 	// logsWords also writes down what was asked and answered.
 	logsWords bool
 }
 
 func newSession(jarvis answerer, show func(screen.State)) *session {
 	board := screen.NewBoard(show)
-	return &session{jarvis: jarvis, board: board, queue: work.NewQueue(board.Work)}
+	return &session{jarvis: jarvis, board: board, queue: work.NewQueue(board.Work), news: make(chan func(ctx context.Context) string, mostNews)}
 }
 
 // answerAloud is for spoken requests, whose answers are only written when the user wants to see words.
@@ -112,6 +118,24 @@ func (s *session) showRunning(commands []tools.Running) {
 		items[i] = work.Item{ID: each.ID, Status: work.Doing, Title: each.Title, Detail: work.Since(each.Since)}
 	}
 	s.board.Running(items)
+}
+
+// ended lets the user know that something in the background is over.
+func (s *session) ended(command tools.Ended) {
+	select {
+	case s.news <- func(ctx context.Context) string { return s.report(ctx, command) }:
+	default:
+		slog.Warn("too much news to tell")
+	}
+}
+
+func (s *session) report(ctx context.Context, command tools.Ended) (text string) {
+	err := s.queue.Do(ctx, command.Title, func(ctx context.Context) { text = s.jarvis.Report(ctx, command.Title, command.Said) })
+	if err != nil {
+		return ""
+	}
+	s.log(command.Title, assistant.Reply{Text: text, Worked: true}, 0)
+	return text
 }
 
 func (s *session) log(request string, reply assistant.Reply, took time.Duration) {

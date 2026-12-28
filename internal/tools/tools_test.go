@@ -149,9 +149,9 @@ func TestALongCommandGoesOnInTheBackgroundUntilItIsStopped(t *testing.T) {
 	shell := NewShell()
 	shell.patience = 100 * time.Millisecond
 	running := make(chan []Running, 5)
-	shell.Watch(func(now []Running) { running <- now })
+	shell.Watch(func(now []Running) { running <- now }, func(Ended) { t.Error("told the user what they did themselves") })
 	result, err := agree(t, shell, command(t, "echo ready; sleep 30"))
-	if err != nil || !strings.Contains(result.Text, "still running") || !strings.Contains(result.Text, "ready") {
+	if err != nil || !strings.Contains(result.Text, "goes on in the background as command1") || !strings.Contains(result.Text, "ready") {
 		t.Fatalf("got %+v, %v", result, err)
 	}
 	now := <-running
@@ -161,6 +161,77 @@ func TestALongCommandGoesOnInTheBackgroundUntilItIsStopped(t *testing.T) {
 	shell.Stop(now[0].ID)
 	select {
 	case now = <-running:
+		if len(now) != 0 {
+			t.Errorf("shows %+v", now)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("it did not stop")
+	}
+}
+
+func TestACommandIsNeverHeldUpByATerminal(t *testing.T) {
+	result, err := agree(t, NewShell(), command(t, "ps -o sid= -p $$ && echo $$"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids := strings.Fields(result.Text); len(ids) != 2 || ids[0] != ids[1] {
+		t.Errorf("it shares the session of Jarvis: %q", result.Text)
+	}
+}
+
+func TestReadingCommandsNeedNoYesAndAllOthersDo(t *testing.T) {
+	for line, isFree := range map[string]bool{
+		"date": true, "date +%H:%M": true, "ls -la /tmp": true, "git -C /tmp status": true, "df -h": true,
+		"date -s tomorrow": false, "ls; rm x": false, "ls $(rm x)": false, "ls > x": false, "ls `rm x`": false, "ls\nrm x": false, "date\n": false,
+		"cat notes": false, "git push": false, "git diff --output=x": false, "hostname new": false, "find . -delete": false, "which x && rm x": false, "docker rm x": false,
+	} {
+		if changesNothing(line) != isFree {
+			t.Errorf("%q is free: %v, want %v", line, !isFree, isFree)
+		}
+	}
+}
+
+func TestTheEndOfABackgroundCommandIsToldAndCanBeAskedAbout(t *testing.T) {
+	shell := NewShell()
+	shell.patience = 50 * time.Millisecond
+	ended := make(chan Ended, 1)
+	shell.Watch(func([]Running) {}, func(command Ended) { ended <- command })
+	if _, err := agree(t, shell, command(t, "sleep 0.5; echo all good")); err != nil {
+		t.Fatal(err)
+	}
+	if seen := shell.Glance(t.Context()); !strings.Contains(seen, "command1 (try it) runs since") {
+		t.Errorf("the model sees %q", seen)
+	}
+	select {
+	case command := <-ended:
+		if command.Title != "try it" || command.Said != "all good" {
+			t.Errorf("told %+v", command)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("nobody was told")
+	}
+	result, err := shell.Use(t.Context(), call(t, "check_command", map[string]any{"id": "command1"}), "")
+	if err != nil || !strings.Contains(result.Text, "all good") || !strings.Contains(result.Text, "ended") {
+		t.Errorf("got %+v, %v", result, err)
+	}
+}
+
+func TestTheModelCanStopABackgroundCommand(t *testing.T) {
+	shell := NewShell()
+	shell.patience = 50 * time.Millisecond
+	running := make(chan []Running, 5)
+	shell.Watch(func(now []Running) { running <- now }, func(Ended) { t.Error("told the user what they asked for themselves") })
+	if _, err := agree(t, shell, command(t, "sleep 30")); err != nil {
+		t.Fatal(err)
+	}
+	<-running
+	for id, want := range map[string]string{"command9": "no such command", "command1": "stopped"} {
+		if result, err := shell.Use(t.Context(), call(t, "stop_command", map[string]any{"id": id}), ""); err != nil || !strings.Contains(result.Text, want) {
+			t.Errorf("%s: got %+v, %v", id, result, err)
+		}
+	}
+	select {
+	case now := <-running:
 		if len(now) != 0 {
 			t.Errorf("shows %+v", now)
 		}
@@ -243,7 +314,7 @@ func TestADrasticCommandIsPointedOutWhateverTheModelCallsIt(t *testing.T) {
 			t.Errorf("az %s asks %q", line, asked)
 		}
 	}
-	for _, line := range []string{"df -h", "ls -la ~/workspace", "npm run dev", "go test ./... 2>&1"} {
+	for _, line := range []string{"cat notes.txt", "ls -la ~/workspace", "npm run dev", "go test ./... 2>&1"} {
 		if asked := question(NewShell(), command(t, line)); asked != "Shall I try it?" {
 			t.Errorf("%s asks %q", line, asked)
 		}

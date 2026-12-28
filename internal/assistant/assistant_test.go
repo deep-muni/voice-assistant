@@ -382,7 +382,7 @@ func TestTheModelKnowsWhichWindowsAreOpenAndOnlyHowTheyLookNow(t *testing.T) {
 	jarvis.Answer(context.Background(), "What does it say?")
 	last := model.asked[len(model.asked)-1]
 	sent := fmt.Sprint(last.Conversation)
-	if last.Situation != "Open windows: Notepad" || strings.Contains(sent, "look number 1") || !strings.Contains(sent, "look number 2") {
+	if !strings.HasSuffix(last.Situation, "Open windows: Notepad") || strings.Contains(sent, "look number 1") || !strings.Contains(sent, "look number 2") {
 		t.Errorf("sent %q with %q", last.Situation, sent)
 	}
 }
@@ -407,4 +407,39 @@ func TestTheSameStepInAWindowMayBeTakenAgain(t *testing.T) {
 	if jarvis.Answer(context.Background(), "Press it twice"); seen.looks != 2 {
 		t.Errorf("took %d steps, want 2", seen.looks)
 	}
+}
+
+// clumsy fails the given number of times before a drawing works.
+type clumsy struct{ failures, tries int }
+
+func (c *clumsy) Offers() []models.Tool { return []models.Tool{{Name: "draw"}} }
+
+func (c *clumsy) Use(context.Context, models.Call, string) (tools.Result, error) {
+	c.tries++
+	return tools.Result{Text: "tried", ForModel: true, Failed: c.tries <= c.failures}, nil
+}
+
+func TestAFailedStepMayBeTriedAgainAndIsNeverCalledDone(t *testing.T) {
+	drawing := models.Answer{Calls: []models.Call{call("draw", `{}`)}}
+	for _, test := range []struct {
+		failures int
+		worked   bool
+		want     string
+	}{{1, true, "There it is."}, {2, false, "I'm afraid that didn't work."}} {
+		last := models.Answer{}
+		if test.worked {
+			last.Text = "There it is."
+		}
+		box := &clumsy{failures: test.failures}
+		jarvis := New(&screen{}, &scripted{answers: []models.Answer{drawing, drawing, last}}, quarterPastNine, "")
+		jarvis.Learn("", box)
+		if reply := jarvis.Answer(t.Context(), "draw me a house"); reply.Text != test.want || reply.Worked != test.worked || box.tries != 2 {
+			t.Errorf("after %d failures: %+v in %d tries", test.failures, reply, box.tries)
+		}
+	}
+}
+
+func TestAnAnswerWithoutWordsIsNotSpoken(t *testing.T) {
+	model := &scripted{answers: []models.Answer{{Text: "_order_placeholder"}, {Text: "Your house is ready."}}}
+	answer(t, &screen{}, model, "draw me a house", "Your house is ready.")
 }

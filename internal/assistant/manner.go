@@ -20,4 +20,9 @@ func (m *manner) obliging(result string) string {
 // aboutTheUser is how a model writes when it thinks aloud instead of talking to the user.
 var aboutTheUser = regexp.MustCompile(`(?i)\bthe user(?:['’]s)? (?:\w+ )?(?:message|request|question|sentence|input|said|says|asks?|asked|asking|wants?|wanted|seems?)\b|\bI(?:['’]ll| will| should| need to) ask (?:them|the user)\b`)
 
-func isThinkingAloud(words string) bool { return aboutTheUser.MatchString(words) }
+// noWords is an answer such as "some_name", which nobody would say.
+var noWords = regexp.MustCompile(`^\S*_\S*$`)
+
+func isThinkingAloud(words string) bool {
+	return aboutTheUser.MatchString(words) || noWords.MatchString(words)
+}

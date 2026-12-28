@@ -44,7 +44,7 @@ func converseAloud(ctx context.Context, settings voiceSettings, callsYou string,
 	session.board.ShowsWords = settings.ShowWords
 	greeting, farewell := assistant.Address("Yes?", callsYou), assistant.Address("Standing by.", callsYou)
 	session.shell = shell
-	shell.Watch(session.showRunning)
+	shell.Watch(session.showRunning, session.ended)
 	conversation := &voice.Conversation{
 		Name:        settings.Name,
 		Greeting:    greeting,
@@ -55,6 +55,7 @@ func converseAloud(ctx context.Context, settings voiceSettings, callsYou string,
 		Mouth:       mouth{voice: reader, prepares: session.board.Prepares, says: session.board.Says, move: window.Hear},
 		Answer:      session.answerAloud,
 		InCall:      desktop.WatchCalls(ctx, helper.MicrophoneUsers, settings.NotCalls).InCall,
+		News:        session.news,
 		Attends:     session.board.Attention,
 	}
 	session.voice = conversation

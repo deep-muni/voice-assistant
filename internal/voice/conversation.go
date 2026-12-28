@@ -62,6 +62,8 @@ type Conversation struct {
 	Answer      func(ctx context.Context, request string) Reply
 	// InCall reports whether another app uses the microphone. Nothing is listened to meanwhile.
 	InCall func() bool
+	// News are things to tell without being asked, once nobody is talking. Each is worded when its moment has come.
+	News <-chan func(ctx context.Context) string
 	// Attends is told whenever the attention changes.
 	Attends func(Attention)
 
@@ -92,7 +94,28 @@ func (c *Conversation) Hold(ctx context.Context, sound <-chan []float32) {
 				return
 			}
 			c.hear(ctx, chunk, sound)
+			c.tellNews(ctx, sound)
 		}
+	}
+}
+
+// tellNews leaves the attention as it is, so that others who talk on are not taken for the user.
+func (c *Conversation) tellNews(ctx context.Context, sound <-chan []float32) {
+	if c.speaking || c.isAsking() || c.InCall() {
+		return
+	}
+	select {
+	case tell := <-c.News:
+		wasAwake := c.isAwake()
+		turn, end := c.startTurn(ctx)
+		defer end()
+		if text := tell(turn); text != "" && turn.Err() == nil {
+			c.ignoreOwnVoice(c.say(turn, text, sound), sound)
+		}
+		if wasAwake && turn.Err() == nil {
+			c.stayAwake(false)
+		}
+	default:
 	}
 }
 

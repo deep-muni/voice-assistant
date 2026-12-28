@@ -37,6 +37,8 @@ func (d *desk) Answer(ctx context.Context, request string) assistant.Reply {
 	return assistant.Reply{Text: "Did " + request + ".", Worked: true}
 }
 
+func (d *desk) Report(_ context.Context, title, said string) string { return title + ": " + said }
+
 func (d *desk) Wake()    { d.awake = true }
 func (d *desk) Quiet()   { d.asleep = true }
 func (d *desk) Settled() {}

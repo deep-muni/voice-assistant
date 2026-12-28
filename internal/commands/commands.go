@@ -74,7 +74,7 @@ type rule struct {
 }
 
 var rules = []rule{
-	{regexp.MustCompile(`^(?:what(?:'s| is) the time|what time is it|tell me the time)$`), always(Command{Kind: TellTime})},
+	{regexp.MustCompile(`^(?:what(?:'s| is) the time|what time is it|tell me the time)(?: now| right now)?$`), always(Command{Kind: TellTime})},
 	{regexp.MustCompile(`^(?:what(?:'s| is) (?:the date|today's date|the date today)|what day is it|what(?:'s| is) today)$`), always(Command{Kind: TellDate})},
 	{regexp.MustCompile(`^(?:what(?:'s| is) open|which (?:windows|apps) are open|what (?:windows|apps) are open|list (?:the |my )?(?:open )?windows)$`), always(Command{Kind: ListWindows})},
 	{regexp.MustCompile(`^(?:unmute|unmute (?:the )?(?:sound|volume|speakers)|sound on|turn (?:the )?sound (?:back )?on)$`), always(Command{Kind: ChangeVolume, Value: "unmute"})},
