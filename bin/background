@@ -1,5 +1,5 @@
 #!/bin/sh
-# Keeps Jarvis running without a terminal. Usage: bin/background on|off|start|status
+# Keeps Jarvis running without a terminal. Usage: bin/background on|off|start|status|shortcut|no-shortcut
 set -e
 root=$(dirname "$(dirname "$(readlink -f "$0")")")
 program=$root/build/jarvis/jarvis
@@ -7,6 +7,11 @@ lock=${XDG_RUNTIME_DIR:-/tmp}/jarvis-background.lock
 startup='HKCU\Software\Microsoft\Windows\CurrentVersion\Run'
 # Part of WSL, made by Microsoft: it starts a program in WSL without showing a terminal.
 launcher='%ProgramFiles%\WSL\wslg.exe'
+launched="-d $WSL_DISTRO_NAME --cd ~ -- \"$root/bin/background\" run"
+# Where Windows looks up a name typed into Win + R. It wants .exe in the name; no such file exists.
+typed_name='HKCU\Software\Microsoft\Windows\CurrentVersion\App Paths\jarvis.exe'
+# The shortcuts' icon is a copy on the Windows side, so that it also shows while WSL is not running.
+icon='%LOCALAPPDATA%\VoiceAssistant\jarvis.ico'
 most_failures=20
 pause=15
 steady=300
@@ -23,7 +28,7 @@ start() {
 }
 
 on() {
-  reg.exe add "$startup" /v Jarvis /t REG_EXPAND_SZ /d "\"$launcher\" -d $WSL_DISTRO_NAME --cd ~ -- \"$root/bin/background\" run" /f > /dev/null
+  reg.exe add "$startup" /v Jarvis /t REG_EXPAND_SZ /d "\"$launcher\" $launched" /f > /dev/null
   echo "Jarvis starts whenever you sign in to Windows."
   start
 }
@@ -36,6 +41,35 @@ off() {
 status() {
   if reg.exe query "$startup" /v Jarvis > /dev/null 2>&1; then echo "Starts when you sign in: yes"; else echo "Starts when you sign in: no"; fi
   if is_running; then echo "Running now: yes"; else echo "Running now: no"; fi
+}
+
+in_powershell() { (cd /mnt/c && powershell.exe -NoProfile -Command -) | tr -d '\r'; }
+
+as_powershell_text() { printf "'%s'" "$(printf %s "$1" | sed "s/'/''/g")"; }
+
+# Reads the places for shortcuts from Windows, because the desktop may be in OneDrive.
+shortcut() {
+  made=$(in_powershell << END
+\$files = 'Programs', 'Desktop' | ForEach-Object { Join-Path ([Environment]::GetFolderPath(\$_)) 'Jarvis.lnk' }
+\$shell = New-Object -ComObject WScript.Shell
+\$icon = [Environment]::ExpandEnvironmentVariables('$icon')
+New-Item -ItemType Directory -Force (Split-Path \$icon) | Out-Null
+Copy-Item -LiteralPath $(as_powershell_text "$(wslpath -w "$root/platform/windows/jarvis.ico")") \$icon
+foreach (\$file in \$files) { \$link = \$shell.CreateShortcut(\$file); \$link.TargetPath = [Environment]::ExpandEnvironmentVariables('$launcher'); \$link.Arguments = $(as_powershell_text "$launched"); \$link.Description = 'Start Jarvis'; \$link.IconLocation = \$icon; \$link.Save() }
+New-Item -Force 'Registry::$typed_name' -Value \$files[0] | Out-Null
+if ((Test-Path \$icon) -and (Test-Path \$files[0]) -and (Test-Path \$files[1]) -and (Test-Path 'Registry::$typed_name')) { 'made' }
+END
+  )
+  [ "$made" = made ] || { echo "Windows did not make the shortcuts." >&2; exit 1; }
+  echo "Jarvis is on the desktop and in the Start menu. Typing jarvis into Win + R starts it too."
+}
+
+no_shortcut() {
+  in_powershell << END
+@('Programs', 'Desktop' | ForEach-Object { Join-Path ([Environment]::GetFolderPath(\$_)) 'Jarvis.lnk' }) + [Environment]::ExpandEnvironmentVariables('$icon') | Where-Object { Test-Path \$_ } | Remove-Item
+if (Test-Path 'Registry::$typed_name') { Remove-Item 'Registry::$typed_name' }
+END
+  echo "The shortcuts are gone."
 }
 
 # Starts Jarvis again after a failure, until the user closes it or it keeps failing.
@@ -55,6 +89,7 @@ run() {
 }
 
 case "$1" in
-  on | off | start | status | run) "$1" ;;
-  *) echo "Usage: bin/background on|off|start|status" >&2; exit 1 ;;
+  on | off | start | status | shortcut | run) "$1" ;;
+  no-shortcut) no_shortcut ;;
+  *) echo "Usage: bin/background on|off|start|status|shortcut|no-shortcut" >&2; exit 1 ;;
 esac
