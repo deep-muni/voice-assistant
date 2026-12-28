@@ -66,7 +66,7 @@ func (s *Shell) Use(ctx context.Context, call models.Call, agreed string) (Resul
 	}
 	if !ended {
 		id := s.background.keep(asked.Purpose, keepWriting(started), started.outcome())
-		return Result{Text: "It goes on in the background as " + id + ". The user is told by itself when it ends. So far it said:\n" + started.soFar(), ForModel: true}, nil
+		return Result{Text: "It goes on in the background as " + id + ". The user is told by itself when it ends, but a server never ends: use " + tellWhen + " to have them told when it is up. So far it said:\n" + started.soFar(), ForModel: true}, nil
 	}
 	return started.result(), nil
 }

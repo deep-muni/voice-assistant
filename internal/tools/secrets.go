@@ -1,6 +1,9 @@
 package tools
 
-import "regexp"
+import (
+	"regexp"
+	"strings"
+)
 
 const (
 	longestResult = 12000
@@ -25,6 +28,15 @@ func Presentable(text string) string {
 	text = withoutSecrets(text)
 	if len(text) > longestResult {
 		return text[:longestResult] + "\n[the rest was left out]"
+	}
+	return text
+}
+
+// newest is like Presentable, but keeps the end, which is what matters while something runs or when it failed.
+func newest(text string) string {
+	text = withoutSecrets(text)
+	if extra := len(text) - longestResult; extra > 0 {
+		return "[what came before was left out]\n" + strings.ToValidUTF8(text[extra:], "")
 	}
 	return text
 }

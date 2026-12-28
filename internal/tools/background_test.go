@@ -139,3 +139,37 @@ func TestAnUnknownJobIsExplainedToTheModel(t *testing.T) {
 	seen.Show("job7")
 	seen.Stop("job7")
 }
+
+func TestAServerThatIsUpIsToldWhileItGoesOn(t *testing.T) {
+	w := watch()
+	shell := NewShell(w.Background)
+	shell.patience = 50 * time.Millisecond
+	if _, err := agree(t, shell, command(t, "sleep 1; echo Migrating; echo 'Server LISTENING on port 1'; sleep 60")); err != nil {
+		t.Fatal(err)
+	}
+	defer w.Stop("job1")
+	ask := func(words ...string) string {
+		result, err := w.Use(t.Context(), call(t, tellWhen, map[string]any{"id": "job1", "words": words}), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result.Text
+	}
+	if said := ask(" "); !strings.HasPrefix(said, "Nothing is waited for") {
+		t.Errorf("without words: %q", said)
+	}
+	ask("listening on", "started")
+	if news := next(t, w.news); news.Said != "Server LISTENING on port 1" || !news.GoesOn {
+		t.Errorf("told %+v", news)
+	}
+	if said := ask("listening"); !strings.HasPrefix(said, "It says so already") {
+		t.Errorf("afterwards: %q", said)
+	}
+}
+
+func TestTheNewestLinesOfALongOutputAreKept(t *testing.T) {
+	result, err := agree(t, NewShell(nil), command(t, "seq 1 9000; echo it broke here; exit 3"))
+	if err != nil || !strings.HasPrefix(result.Text, "It failed") || !strings.HasSuffix(result.Text, "it broke here") {
+		t.Errorf("got %d characters, %v", len(result.Text), err)
+	}
+}

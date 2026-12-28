@@ -52,13 +52,13 @@ func (p *program) waitFor(ctx context.Context, patience time.Duration) (ended bo
 func (p *program) stop() { killGroup(p.command) }
 
 // soFar is what a program that still runs has said.
-func (p *program) soFar() string { return Presentable(strings.TrimSpace(p.output.String())) }
+func (p *program) soFar() string { return newest(strings.TrimSpace(p.output.String())) }
 
 // result is only for a program that ended.
 func (p *program) result() Result {
 	text := strings.TrimSpace(p.output.String())
 	if p.err != nil {
-		text = "It failed: " + p.err.Error() + "\n" + text
+		return Result{Text: "It failed: " + p.err.Error() + "\n" + newest(text), ForModel: true}
 	}
 	if text == "" {
 		text = "It worked and said nothing."

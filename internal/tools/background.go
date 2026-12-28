@@ -37,6 +37,8 @@ type Outcome struct {
 	Said string
 	// NeedsUser means that the job waits for the user and is not over.
 	NeedsUser bool
+	// GoesOn means that the job said what was waited for and is not over.
+	GoesOn bool
 }
 
 // Running is a job that goes on.
@@ -87,17 +89,21 @@ func (b *Background) Watch(changed func([]Running), tell func(News)) {
 }
 
 func (b *Background) Offers() []models.Tool {
-	id := object(map[string]any{"id": map[string]any{"type": "string", "description": "Such as job1"}}, "id")
+	job := map[string]any{"type": "string", "description": "Such as job1"}
+	id := object(map[string]any{"id": job}, "id")
 	return []models.Tool{
 		{Name: checkJob, Demanding: true, Parameters: id, Description: "See how a job in the background is doing, or how it ended. Always use it when the user asks about one."},
 		{Name: stopJob, Demanding: true, Parameters: id, Description: "Stop a job in the background. To stop several, call it for each."},
 		{Name: showJob, Demanding: true, Parameters: id, Description: "Open a job in the background in a terminal, so the user sees what it does. This is how to open a Claude Code session that you started."},
+		{Name: tellWhen, Demanding: true, Description: "Have the user told as soon as a job in the background gets somewhere while it goes on, such as a server that is up. The end of a job is told anyway.",
+			Parameters: object(map[string]any{"id": job, "words": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "What it writes then, in several likely wordings, such as \"listening on\", \"successfully started\" and \"ready in\""}}, "id", "words")},
 	}
 }
 
 func (b *Background) Use(_ context.Context, call models.Call, _ string) (Result, error) {
 	var asked struct {
-		ID string `json:"id"`
+		ID    string   `json:"id"`
+		Words []string `json:"words"`
 	}
 	// An ID that can't be read is not found either.
 	_ = json.Unmarshal(call.Arguments, &asked)
@@ -112,6 +118,8 @@ func (b *Background) Use(_ context.Context, call models.Call, _ string) (Result,
 		return Result{Text: "It is open in a terminal.", ForModel: true}, nil
 	case isOver:
 		return Result{Text: b.describe(found) + "\n" + found.outcome.Said, ForModel: true}, nil
+	case call.Tool == tellWhen:
+		return b.await(found, asked.Words), nil
 	case call.Tool == stopJob:
 		b.Stop(asked.ID)
 		return Result{Text: "It is stopped.", ForModel: true}, nil
@@ -132,7 +140,7 @@ func (b *Background) Glance(context.Context) string {
 	for i, each := range all {
 		seen[i] = b.describe(each)
 	}
-	return "Your jobs in the background, which are not windows. You tell the user by yourself when one ends or needs them, so they never have to ask: " + strings.Join(seen, " ")
+	return "Your jobs in the background, which are not windows. You tell the user by yourself when one ends or needs them, and with " + tellWhen + " when one gets as far as they asked for, so they never have to ask: " + strings.Join(seen, " ")
 }
 
 func (b *Background) describe(each *kept) string {

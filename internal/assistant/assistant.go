@@ -202,7 +202,10 @@ func (a *Assistant) clock() string {
 // something.
 func (a *Assistant) Report(ctx context.Context, news tools.News) string {
 	what := "has ended"
-	if news.NeedsUser {
+	switch {
+	case news.GoesOn:
+		what = "has got as far as you were asked to tell about, and goes on"
+	case news.NeedsUser:
 		what = "waits for you. You can open it from my list"
 	}
 	question := a.question(slices.Clone(a.conversation))
