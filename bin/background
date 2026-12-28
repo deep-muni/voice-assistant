@@ -1,45 +1,87 @@
 #!/bin/sh
-# Keeps Jarvis running without a terminal. Usage: bin/background on|off|start|status
+# Starts Jarvis without a terminal and keeps it running. Usage: bin/background on|off|start|status|shortcut|no-shortcut
+# What differs between systems is in platform/start. Windows without WSL has no part there yet.
 set -e
 root=$(dirname "$(dirname "$(readlink -f "$0")")")
+parts=$root/platform/start
 program=$root/build/jarvis/jarvis
 lock=${XDG_RUNTIME_DIR:-/tmp}/jarvis-background.lock
-startup='HKCU\Software\Microsoft\Windows\CurrentVersion\Run'
-# Part of WSL, made by Microsoft: it starts a program in WSL without showing a terminal.
-launcher='%ProgramFiles%\WSL\wslg.exe'
+# Windows and other systems start Jarvis from here, a place that stays the same when Jarvis's folder moves.
+fixed=${XDG_DATA_HOME:-$HOME/.local/share}/jarvis
+starter=$fixed/start
 most_failures=20
 pause=15
 steady=300
 
+case "$(uname -s)" in
+  Darwin) system=macos ;;
+  *) if [ -n "$WSL_DISTRO_NAME" ]; then system=wsl; else system=linux; fi ;;
+esac
+. "$parts/$system.sh"
+
 is_running() { ! flock -n "$lock" true; }
 
+must_be_built() { [ -x "$program" ] || { tell "Jarvis is not built yet. Run bin/build in $root first."; exit 1; }; }
+
+needs_window() { [ "$has_window" = yes ] || { echo "Jarvis has no window on this system yet, so it can't run in the background. bin/background start opens it in the terminal." >&2; exit 1; }; }
+
+# Puts the starter in its fixed place, and tells it where Jarvis is.
+remember() {
+  mkdir -p "$fixed"
+  printf '%s\n' "$root" > "$fixed/folder"
+  ls -di "$root" | awk '{ print $1 }' > "$fixed/number"
+  cp "$parts/$system.sh" "$fixed/system.sh"
+  cp "$parts/jarvis.ico" "$fixed/jarvis.ico"
+  cp "$parts/starter.sh" "$starter"
+  chmod 755 "$starter"
+}
+
 start() {
-  [ -x "$program" ] || { echo "Run bin/build first." >&2; exit 1; }
+  must_be_built
+  if [ "$has_window" != yes ]; then exec "$program"; fi
   if is_running; then echo "Jarvis is already running."; return; fi
-  found=$(cd /mnt/c && cmd.exe /c "echo $launcher" 2> /dev/null | tr -d '\r')
-  # The launcher stays as long as Jarvis does.
-  (cd /mnt/c && setsid -f "$(wslpath "$found")" -d "$WSL_DISTRO_NAME" --cd '~' -- "$root/bin/background" run > /dev/null 2>&1 < /dev/null)
+  open_hidden
   echo "Jarvis is starting. Its orb appears in a few seconds, where you left it."
 }
 
 on() {
-  reg.exe add "$startup" /v Jarvis /t REG_EXPAND_SZ /d "\"$launcher\" -d $WSL_DISTRO_NAME --cd ~ -- \"$root/bin/background\" run" /f > /dev/null
-  echo "Jarvis starts whenever you sign in to Windows."
+  needs_window
+  remember
+  start_at_sign_in
+  echo "Jarvis starts whenever you sign in."
   start
 }
 
 off() {
-  reg.exe delete "$startup" /v Jarvis /f > /dev/null 2>&1 || true
+  needs_window
+  no_start_at_sign_in
   echo "Jarvis no longer starts by itself. If it is running, close it in its window."
 }
 
 status() {
-  if reg.exe query "$startup" /v Jarvis > /dev/null 2>&1; then echo "Starts when you sign in: yes"; else echo "Starts when you sign in: no"; fi
+  needs_window
+  if starts_at_sign_in; then echo "Starts when you sign in: yes"; else echo "Starts when you sign in: no"; fi
   if is_running; then echo "Running now: yes"; else echo "Running now: no"; fi
 }
 
-# Starts Jarvis again after a failure, until the user closes it or it keeps failing.
+shortcut() {
+  remember
+  add_shortcut
+}
+
+no_shortcut() {
+  remove_shortcut
+  echo "The shortcuts are gone."
+}
+
+# What the starter does once it knows where Jarvis is.
 run() {
+  must_be_built
+  if [ "$has_window" = yes ]; then keep_running; else exec "$program"; fi
+}
+
+# Starts Jarvis again after a failure, until the user closes it or it keeps failing.
+keep_running() {
   exec 9> "$lock"
   flock -n 9 || exit 0
   # Without a terminal, programs installed for this user only, such as Claude Code, are not found by themselves.
@@ -55,6 +97,7 @@ run() {
 }
 
 case "$1" in
-  on | off | start | status | run) "$1" ;;
-  *) echo "Usage: bin/background on|off|start|status" >&2; exit 1 ;;
+  on | off | start | status | shortcut | run) "$1" ;;
+  no-shortcut) no_shortcut ;;
+  *) echo "Usage: bin/background on|off|start|status|shortcut|no-shortcut" >&2; exit 1 ;;
 esac

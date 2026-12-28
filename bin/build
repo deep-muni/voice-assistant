@@ -1,16 +1,26 @@
 #!/bin/sh
-# Builds Jarvis into build/jarvis. Needs Go, a C compiler and the .NET SDK (10 or newer).
+# Builds Jarvis into build/jarvis. Needs Go and a C compiler, and in WSL the .NET SDK (10 or newer) for the part that runs on Windows.
 set -e
 cd "$(dirname "$(dirname "$(readlink -f "$0")")")"
-command -v dotnet > /dev/null || { echo "The .NET SDK is missing. On Ubuntu: sudo apt install dotnet-sdk-10.0" >&2; exit 1; }
+if [ -n "$WSL_DISTRO_NAME" ] && ! command -v dotnet > /dev/null; then
+  echo "The .NET SDK is missing. On Ubuntu: sudo apt install dotnet-sdk-10.0" >&2
+  exit 1
+fi
+machine=$(uname -m)
+case "$(uname -s)" in
+  Darwin) beside='@loader_path' speech_module=macos ending=dylib; [ "$machine" != arm64 ] || machine=aarch64; speech_folder=$machine-apple-darwin ;;
+  *) beside='$ORIGIN' speech_module=linux ending=so; speech_folder=$machine-unknown-linux-gnu ;;
+esac
 mkdir -p build/jarvis/lib
 # The speech libraries travel with Jarvis, in lib beside the program.
-go build -trimpath -ldflags '-extldflags "-Wl,-rpath,$ORIGIN/lib"' -o build/jarvis/ ./cmd/jarvis &
+go build -trimpath -ldflags "-extldflags \"-Wl,-rpath,$beside/lib\"" -o build/jarvis/ ./cmd/jarvis &
 go_build=$!
-dotnet publish platform/windows -c Release -p:RestoreLockedMode=true --artifacts-path build/dotnet -o build/jarvis/desktop --nologo -v quiet
+if [ -n "$WSL_DISTRO_NAME" ]; then
+  dotnet publish platform/windows -c Release -p:RestoreLockedMode=true --artifacts-path build/dotnet -o build/jarvis/desktop --nologo -v quiet
+fi
 wait $go_build
-speech=$(go list -m -f '{{.Dir}}' github.com/k2-fsa/sherpa-onnx-go-linux)
-install -m 644 "$speech/lib/$(uname -m)-unknown-linux-gnu/"*.so build/jarvis/lib/
+speech=$(go list -m -f '{{.Dir}}' "github.com/k2-fsa/sherpa-onnx-go-$speech_module")
+install -m 644 "$speech/lib/$speech_folder/"*."$ending" build/jarvis/lib/
 ln -sfn ../../models build/jarvis/models
 ln -sfn ../../platform/online-voice build/jarvis/online-voice
 cp jarvis.toml build/jarvis/
