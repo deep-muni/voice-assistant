@@ -97,6 +97,9 @@ func (h *Hands) beforeKeys(keys string) concern {
 	switch {
 	case keys == "f5" && isOneOf(h.window, browsers):
 		return concern{}
+	// Here it removes a part of a picture or of a text, which can be undone.
+	case keys == "delete" && (isOneOf(h.window, drawingApps) || isWritable(h.focused())):
+		return concern{}
 	case harmlessKeys.MatchString(keys):
 		return concern{}
 	case keys == "enter" && (!isOneOf(h.window, browsers) || h.isLookingUp()):

@@ -148,7 +148,7 @@ internal static class Screen
         }
         try
         {
-            if (expected is not null && Short(found.Element.CurrentName.ToString(), LongestName) != found.Name || expected is not null && expected != found.Name)
+            if (expected is not null && Short(NameOf(found.Element), LongestName) != found.Name || expected is not null && expected != found.Name)
             {
                 throw new DesktopException("It changed in the meantime. Read the window again.");
             }
@@ -159,6 +159,9 @@ internal static class Screen
         }
         return found;
     }
+
+    /// <summary>Many things in a window have no name.</summary>
+    private static string NameOf(IUIAutomationElement element) => element.GetCurrentPropertyValue(UIA_NamePropertyId) as string ?? "";
 
     private static bool Invoke(IUIAutomationElement element)
     {
@@ -197,7 +200,7 @@ internal static class Screen
         {
             throw new DesktopException("I can't tell where the text would go.");
         }
-        if (focused.CurrentName.ToString().Contains("terminal", StringComparison.OrdinalIgnoreCase))
+        if (NameOf(focused).Contains("terminal", StringComparison.OrdinalIgnoreCase))
         {
             throw new DesktopException("I don't type in terminals. Use a command instead.");
         }

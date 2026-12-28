@@ -137,6 +137,8 @@ func TestOrdinaryStepsNeedNoYes(t *testing.T) {
 		{in("Notepad", "Notepad", Element{Number: 1, Kind: "document"}), "type_text", `{"number":1,"text":"one\ntwo"}`},
 		{in("chrome", "News", search), "type_text", `{"number":1,"text":"weather"}`},
 		{in("chrome", "News"), "press_keys", `{"keys":"ctrl + t"}`},
+		{in("mspaint", "Paint"), "press_keys", `{"keys":"delete"}`},
+		{in("Notepad", "Notepad", Element{Number: 1, Kind: "document", State: "focused"}), "press_keys", `{"keys":"delete"}`},
 		{in("mspaint", "Paint", Element{Number: 1, Kind: "area"}), "draw", `{"number":1,"strokes":[[[10,10],[90,90]]]}`},
 	} {
 		if _, said, err := use(t, step.on, step.tool, step.arguments); err != nil || step.on.touched() != 1 {

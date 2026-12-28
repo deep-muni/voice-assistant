@@ -22,7 +22,7 @@ nav button[aria-pressed=true] { color: var(--page); background: var(--ink); }
 nav button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 main { container-type: size; position: relative; flex: 1; min-height: 560px; overflow: hidden; background: #2b5f5a; }
 main > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-#jarvis { position: absolute; width: min(520px, calc(100% - 32px)); }
+#jarvis { position: absolute; width: min(360px, calc(100% - 32px)); }
 .note { position: absolute; top: 12px; left: 16px; margin: 0; font-size: 13px; color: #fff; }
 </style>
 </head>
@@ -97,7 +97,7 @@ function put(x, y) {
   orbAt.x = Math.min(Math.max(x, 42), wide - 42)
   orbAt.y = Math.min(Math.max(y, 42), high - 42)
   const [right, up] = [orbAt.x <= wide / 2, orbAt.y >= high / 2]
-  const fits = Math.min(520, wide - 32)
+  const fits = Math.min(360, wide - 32)
   const left = right ? Math.min(orbAt.x - toOrb, wide - 16 - fits) : Math.max(orbAt.x + toOrb - fits, 16)
   Object.assign(document.getElementById('jarvis').style, {
     left: `${left}px`, top: up ? 'auto' : `${orbAt.y - toOrb}px`, bottom: up ? `${high - orbAt.y - toOrb}px` : 'auto',

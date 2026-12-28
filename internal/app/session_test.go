@@ -24,10 +24,11 @@ type desk struct {
 	shown  screen.State
 	awake  bool
 	asleep bool
+	slow   bool
 }
 
 func (d *desk) Answer(ctx context.Context, request string) assistant.Reply {
-	if request == "long" {
+	if request == "long" || d.slow {
 		<-ctx.Done()
 	}
 	if request == "delete it" {
@@ -156,6 +157,19 @@ func TestAQuestionStaysOnTheScreenUntilItIsAnswered(t *testing.T) {
 		}
 		session.obey(t.Context(), screen.Press{Did: "answer", Text: "yes"})
 		d.expect(t, screen.Succeeded, "Did yes.")
+	})
+}
+
+func TestWorkAfterAYesIsListedAsWhatWasAskedFor(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var d desk
+		session := d.session()
+		session.obey(t.Context(), screen.Press{Did: "ask", Text: "delete it"})
+		synctest.Wait()
+		d.slow = true
+		session.obey(t.Context(), screen.Press{Did: "answer", Text: "yes"})
+		d.expect(t, screen.Working, "", "doing delete it")
+		session.obey(t.Context(), screen.Press{Did: "stop"})
 	})
 }
 

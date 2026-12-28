@@ -38,6 +38,8 @@ type session struct {
 	shell  background
 	// asked counts the questions, so an old one cannot take a new one away.
 	asked atomic.Int64
+	// wanted is the request that a question was asked for. A "yes" goes on with it.
+	wanted atomic.Pointer[string]
 	// logsWords also writes down what was asked and answered.
 	logsWords bool
 }
@@ -57,12 +59,17 @@ func (s *session) carryOut(ctx context.Context, request string, isWritten bool) 
 	var reply assistant.Reply
 	asked := time.Now()
 	s.settle()
-	err := s.queue.Do(ctx, request, func(ctx context.Context) {
+	title := request
+	if before := s.wanted.Swap(nil); before != nil && consent.IsYes(request) {
+		title = *before
+	}
+	err := s.queue.Do(ctx, title, func(ctx context.Context) {
 		reply = s.jarvis.Answer(ctx, request)
 		if ctx.Err() != nil {
 			reply = assistant.Reply{Text: "Stopped.", Worked: true}
 		}
 		if reply.Asks != nil {
+			s.wanted.Store(&title)
 			s.ask(*reply.Asks)
 			return
 		}

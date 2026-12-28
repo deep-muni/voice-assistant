@@ -353,7 +353,7 @@ func (h *Hands) Glance(ctx context.Context) string {
 			names[i] += " (in front)"
 		}
 	}
-	return "Open windows: " + strings.Join(names, ", ")
+	return "Only for you to know, unless the user asks about the screen. Open windows: " + strings.Join(names, ", ")
 }
 
 func text(description string) map[string]any {

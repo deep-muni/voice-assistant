@@ -175,9 +175,10 @@ export function mount(root, does) {
     light.look(idle && state.paused ? 'paused' : state.mode)
     form.hidden = !idle
     caption.hidden = idle
-    field.placeholder = state.paused ? 'Not listening during your call. Type here' : 'Say “Hey Jarvis” or type'
+    field.placeholder = state.paused ? 'In a call. Type here' : 'Say “Jarvis” or type'
     label.textContent = state.step ?? labels[state.mode] ?? ''
-    text.textContent = idle ? '' : state.text
+    // The panel already shows the question.
+    text.textContent = idle || state.mode === 'asking' ? '' : state.text
     stop.hidden = !['listening', 'working', 'speaking', 'asking'].includes(state.mode)
     count.hidden = state.work.length === 0
     badge.hidden = count.hidden
