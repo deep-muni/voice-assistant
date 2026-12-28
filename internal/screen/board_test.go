@@ -1,0 +1,79 @@
+package screen
+
+import (
+	"encoding/json"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/deep-muni/voice-assistant/internal/voice"
+	"github.com/deep-muni/voice-assistant/internal/work"
+)
+
+var openingNotepad = []work.Item{{ID: "1", Status: work.Doing, Title: "open notepad"}}
+
+func TestTheScreenShowsTheMostImportantThingGoingOn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var latest atomic.Pointer[State]
+		board := NewBoard(func(state State) { latest.Store(&state) })
+		expect := func(when string, mode Mode, text string) {
+			t.Helper()
+			synctest.Wait()
+			shown := latest.Load()
+			if shown.Mode != mode || shown.Text != text {
+				t.Errorf("%s: shows %s %q, want %s %q", when, shown.Mode, shown.Text, mode, text)
+			}
+		}
+		board.Attention(voice.Awake)
+		expect("awake", Listening, "Say what you want done")
+		board.Work(openingNotepad)
+		expect("working", Working, "open notepad")
+		board.Work(nil)
+		board.Result("Notepad is open.", true)
+		expect("finished", Succeeded, "Notepad is open.")
+		time.Sleep(resultStays)
+		expect("a moment later", Listening, "Say what you want done")
+		board.Attention(voice.Asleep)
+		expect("asleep", Idle, "")
+	})
+}
+
+func TestAProblemLooksDifferentFromSuccess(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var latest atomic.Pointer[State]
+		NewBoard(func(state State) { latest.Store(&state) }).Result("Sorry, I couldn't find that.", false)
+		if shown := latest.Load(); shown.Mode != Failed {
+			t.Errorf("shows %s", shown.Mode)
+		}
+		time.Sleep(resultStays)
+	})
+}
+
+func TestTheScreenSaysWhenJarvisIsNotListening(t *testing.T) {
+	var shown State
+	NewBoard(func(state State) { shown = state }).Attention(voice.Paused)
+	if !shown.Paused || shown.Mode != Idle {
+		t.Errorf("shows %+v", shown)
+	}
+}
+
+func TestTheWorkListOpensAndCloses(t *testing.T) {
+	var shown State
+	board := NewBoard(func(state State) { shown = state })
+	if board.ToggleList(); !shown.ListOpen {
+		t.Error("the list did not open")
+	}
+	if board.ToggleList(); shown.ListOpen {
+		t.Error("the list did not close")
+	}
+}
+
+func TestAnEmptyWorkListIsStillAList(t *testing.T) {
+	NewBoard(func(state State) {
+		if line, err := json.Marshal(state); err != nil || !strings.Contains(string(line), `"work":[]`) {
+			t.Errorf("sent %s, %v", line, err)
+		}
+	}).Attention(voice.Asleep)
+}
