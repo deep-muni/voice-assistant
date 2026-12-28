@@ -3,10 +3,13 @@ package desktop
 import (
 	"bufio"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"os/exec"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -53,6 +56,7 @@ type reply struct {
 	Appeared        bool      `json:"appeared"`
 	Picture         Picture   `json:"picture"`
 	MicrophoneUsers []string  `json:"microphoneUsers"`
+	Played          []byte    `json:"played"`
 }
 
 // NewHelper takes the command that starts the helper.
@@ -149,6 +153,17 @@ func (h *Helper) ChangeVolume(ctx context.Context, change string) (int, error) {
 func (h *Helper) MicrophoneUsers(ctx context.Context) ([]string, error) {
 	answer, err := h.ask(ctx, request{Action: "microphone"})
 	return answer.MicrophoneUsers, err
+}
+
+// Played is the sound of the speakers up to now, 16000 samples a second, or nothing when they were silent.
+// The helper remembers it from the first time it is asked.
+func (h *Helper) Played(ctx context.Context, last time.Duration) ([]float32, error) {
+	answer, err := h.ask(ctx, request{Action: "played", Value: strconv.FormatInt(last.Milliseconds(), 10)})
+	samples := make([]float32, len(answer.Played)/2)
+	for i := range samples {
+		samples[i] = float32(int16(binary.LittleEndian.Uint16(answer.Played[2*i:]))) / -math.MinInt16
+	}
+	return samples, err
 }
 
 // Start gets the helper ready, so the first request does not wait for it.

@@ -79,7 +79,7 @@ func (e *Ears) Hear(sound []float32) (string, bool) {
 	}
 	speech := e.detector.Front()
 	e.detector.Pop()
-	return e.read(e.between(speech.Start-lead, speech.Start+len(speech.Samples))), true
+	return e.Read(e.between(speech.Start-lead, speech.Start+len(speech.Samples))), true
 }
 
 // between takes positions counted from the start of listening.
@@ -88,7 +88,8 @@ func (e *Ears) between(start, end int) []float32 {
 	return e.recent[max(0, start-first):max(0, end-first)]
 }
 
-func (e *Ears) read(sound []float32) string {
+// Read turns one piece of speech into words.
+func (e *Ears) Read(sound []float32) string {
 	stream := sherpa.NewOfflineStream(e.reader)
 	defer sherpa.DeleteOfflineStream(stream)
 	stream.AcceptWaveform(HearingRate, sound)

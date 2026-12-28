@@ -30,7 +30,8 @@ type room struct {
 	attends []Attention
 	while   func()
 	// speaks is the sound of everything Jarvis says. Without it, speaking takes no time.
-	speaks []float32
+	speaks   []float32
+	speakers Speakers
 }
 
 func (r *room) Hear(sound []float32) (string, bool) {
@@ -58,7 +59,8 @@ func (r *room) Say(ctx context.Context, text string, starts func([]float32, int)
 
 func (r *room) conversation() *Conversation {
 	return &Conversation{
-		Name: "Jarvis", Greeting: "Yes?", Farewell: "Standing by.", StaysAwake: 20 * time.Second, Ears: r, HearingRate: testRate, Mouth: r,
+		Speakers: r.speakers,
+		Name:     "Jarvis", Greeting: "Yes?", Farewell: "Standing by.", StaysAwake: 20 * time.Second, Ears: r, HearingRate: testRate, Mouth: r,
 		InCall:  func() bool { return r.inCall },
 		Attends: func(now Attention) { r.attends = append(r.attends, now) },
 		Answer: func(_ context.Context, request string) Reply {

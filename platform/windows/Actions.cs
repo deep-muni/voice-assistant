@@ -22,6 +22,7 @@ internal static class Actions
         ["scroll"] = request => Done(() => Screen.Scroll((nint)request.Window, request.Element, request.Value)),
         ["wallpaper"] = _ => Done(Wallpaper.Change),
         ["microphone"] = _ => new Reply { MicrophoneUsers = Microphone.Users() },
+        ["played"] = request => new Reply { Played = Speakers.Played(request.Value) },
         ["volume"] = request => new Reply { Volume = Sound.Change(request.Value) },
     };
 

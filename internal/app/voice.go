@@ -20,6 +20,8 @@ import (
 const (
 	chunksWaiting = 100
 	orbStep       = 50 * time.Millisecond
+	// audible is the level from which sound of the speakers counts.
+	audible = 0.004
 
 	onlineVoiceProgram = "jarvis.audio.online_voice_server"
 )
@@ -55,10 +57,12 @@ func converseAloud(ctx context.Context, settings voiceSettings, callsYou string,
 		Mouth:       mouth{voice: reader, prepares: session.board.Prepares, says: session.board.Says, move: window.Hear},
 		Answer:      session.answerAloud,
 		InCall:      desktop.WatchCalls(ctx, helper.MicrophoneUsers, settings.NotCalls).InCall,
+		Speakers:    speakers{helper: helper, ears: ears},
 		News:        session.news,
 		Attends:     session.board.Attention,
 	}
 	session.voice = conversation
+	conversation.Speakers.Played(ctx, time.Second)
 	// These should come at once when they are needed.
 	go func() {
 		_, _ = reader.Speak(ctx, greeting)
@@ -128,6 +132,34 @@ func (e movingEars) Hear(chunk []float32) (string, bool) {
 	chunk = e.louder.Apply(chunk)
 	e.move(sound.Level(chunk))
 	return e.Ears.Hear(chunk)
+}
+
+// speakers read the words in what this computer plays with the same ears that listen to the user, so both are misheard alike.
+type speakers struct {
+	helper *desktop.Helper
+	ears   *speech.Ears
+}
+
+func (s speakers) Words(ctx context.Context, last time.Duration) string {
+	if played := s.played(ctx, last); len(played) > 0 {
+		return s.ears.Read(played)
+	}
+	return ""
+}
+
+func (s speakers) Played(ctx context.Context, last time.Duration) bool {
+	return len(s.played(ctx, last)) > 0
+}
+
+func (s speakers) played(ctx context.Context, last time.Duration) []float32 {
+	played, err := s.helper.Played(ctx, last)
+	if err != nil {
+		slog.Warn("cannot tell what this computer plays", "error", err)
+	}
+	if sound.Level(played) < audible {
+		return nil
+	}
+	return played
 }
 
 type mouth struct {

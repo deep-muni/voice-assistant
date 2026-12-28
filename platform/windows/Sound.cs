@@ -14,7 +14,7 @@ internal static partial class Sound
     /// <summary>Returns the volume afterwards, as a percentage.</summary>
     public static int Change(string change)
     {
-        var speakers = OpenSpeakers();
+        var speakers = Open<IAudioEndpointVolume>(SpeakersInUse());
         var source = Guid.Empty;
         speakers.GetMasterVolumeLevelScalar(out var level);
         switch (change)
@@ -34,14 +34,18 @@ internal static partial class Sound
         return (int)Math.Round(level * 100);
     }
 
-    private static IAudioEndpointVolume OpenSpeakers()
+    public static IMMDevice SpeakersInUse()
     {
         var listType = typeof(IMMDeviceEnumerator).GUID;
         Marshal.ThrowExceptionForHR(CoCreateInstance(in DeviceList, 0, AnyContext, in listType, out var devices));
         devices.GetDefaultAudioEndpoint(Speakers, Multimedia, out var device);
-        var volumeType = typeof(IAudioEndpointVolume).GUID;
-        device.Activate(in volumeType, AnyContext, 0, out var volume);
-        return volume;
+        return device;
+    }
+
+    public static T Open<T>(IMMDevice device)
+    {
+        device.Activate(typeof(T).GUID, AnyContext, 0, out var opened);
+        return (T)opened;
     }
 
     [LibraryImport("ole32.dll")]
@@ -58,7 +62,9 @@ internal partial interface IMMDeviceEnumerator
 [GeneratedComInterface, Guid("d666063f-1587-4e43-81f1-b948e807363f")]
 internal partial interface IMMDevice
 {
-    void Activate(in Guid type, uint context, nint parameters, out IAudioEndpointVolume created);
+    void Activate(in Guid type, uint context, nint parameters, [MarshalUsing(typeof(ComInterfaceMarshaller<object>))] out object created);
+    void OpenPropertyStore(uint access, out nint properties);
+    void GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
 }
 
 /// <summary>Windows finds each method by its position, so the ones Jarvis does not call have to stay.</summary>

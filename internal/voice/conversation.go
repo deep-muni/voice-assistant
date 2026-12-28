@@ -38,6 +38,14 @@ type Mouth interface {
 	Say(ctx context.Context, text string, starts func(sound []float32, rate int)) error
 }
 
+// Speakers know what this computer played up to now, Jarvis included.
+type Speakers interface {
+	// Words are what was said in it.
+	Words(ctx context.Context, last time.Duration) string
+	// Played reports whether there was any sound.
+	Played(ctx context.Context, last time.Duration) bool
+}
+
 // Reply is what to say to a request, if anything.
 type Reply struct {
 	Text string
@@ -64,6 +72,8 @@ type Conversation struct {
 	Answer      func(ctx context.Context, request string) Reply
 	// InCall reports whether another app uses the microphone. Nothing is listened to meanwhile.
 	InCall func() bool
+	// Speakers tell what this computer played, so that a video is not taken for the user. Without them, nobody can tell.
+	Speakers Speakers
 	// News are things to tell without being asked, once nobody is talking. Each is worded when its moment has come.
 	News <-chan func(ctx context.Context) string
 	// Attends is told whenever the attention changes.
@@ -71,6 +81,8 @@ type Conversation struct {
 
 	last     Attention
 	speaking bool
+	// beganAt is when the sentence being spoken began, and saidAt when Jarvis last stopped speaking.
+	beganAt, saidAt time.Time
 	// cutOff is what Jarvis was saying when someone last talked over it.
 	cutOff ownWords
 
@@ -188,6 +200,7 @@ func (c *Conversation) noticeSpeaking(speaking bool) {
 	if !begins {
 		return
 	}
+	c.beganAt = time.Now()
 	isInTime := c.isAwake()
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -216,6 +229,10 @@ func (c *Conversation) respond(ctx context.Context, sentence string, sound <-cha
 		c.cutOff = ownWords{}
 		if !isAddressed && own.isEchoedBy(sentence) {
 			slog.Info("ignored its own voice")
+			return
+		}
+		if (isAddressed || c.isAwake()) && c.isFromSpeakers(ctx, sentence) {
+			slog.Info("ignored what this computer played")
 			return
 		}
 	}
@@ -298,6 +315,9 @@ func (c *Conversation) startTurn(ctx context.Context) (context.Context, context.
 
 // say stops when someone talks over it, and returns the last moments of that.
 func (c *Conversation) say(ctx context.Context, text string, sound <-chan []float32) (spokenOver [][]float32) {
+	// Something else that plays would sound like someone who talks over Jarvis.
+	isAlone := !c.isSomethingPlaying(ctx)
+	defer func() { c.saidAt = time.Now() }()
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	starts, said := make(chan *interruption, 1), make(chan error, 1)
@@ -320,7 +340,7 @@ func (c *Conversation) say(ctx context.Context, text string, sound <-chan []floa
 				sound = nil
 				continue
 			}
-			if talking == nil || c.InCall() {
+			if talking == nil || !isAlone || c.InCall() {
 				continue
 			}
 			recent = append(recent, chunk)

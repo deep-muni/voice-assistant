@@ -40,6 +40,9 @@ internal sealed record Reply
     public PictureInfo? Picture { get; init; }
 
     public IReadOnlyList<string>? MicrophoneUsers { get; init; }
+
+    /// <summary>What the speakers played, as 16-bit samples.</summary>
+    public byte[]? Played { get; init; }
 }
 
 /// <summary>A picture of one window: red, green and blue for each pixel, zipped, and every text in it.</summary>
