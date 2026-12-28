@@ -50,9 +50,50 @@ One process with ports and adapters. Dependencies point inward, and `tests/test_
 
 **To add an ability**, write a `Desk` (see `jarvis/core/work.py`), explain its markers in `instructions`, and add it to the `FrontDesk` in `jarvis/app.py`. Return an errand for work that needs no yes, and a proposal for work that does.
 
+## The new Jarvis
+
+It is being rebuilt so that it runs without Claude Code, with any AI model or none, and later on Windows without WSL, Linux and macOS. The Python version above stays until the new one can replace it.
+
+```sh
+bin/setup                                                  # speech models; skip it if you already ran it
+bin/build                                                  # needs Go, a C compiler and the .NET SDK (10 or newer)
+build/jarvis/jarvis -voice                                 # the window; talk or type
+build/jarvis/jarvis "open notepad and put it on the left"  # one request
+build/jarvis/jarvis                                        # keep typing requests here
+build/jarvis/jarvis -test-models                           # try the AI models in jarvis.toml
+```
+
+What it can do: open apps; bring forward, arrange, minimise and maximise windows; switch desktops; change the volume; tell the time and date. Anything else needs an AI model, set in `jarvis.toml`.
+
+- **The window** shows what Jarvis hears and does. When idle it is only the orb; point at it to type. Press the orb to talk without its name, Stop to end what it is doing, and the number for the list of work. Closing the window ends Jarvis. It needs Microsoft's WebView2, which comes with Windows 11.
+- **Privacy**: hearing and speaking run on this computer. Speech that is not meant for Jarvis is not shown or kept, and it does not listen while another app uses the microphone. Requests go to an AI model only when their wording is not enough, and only to the one in your settings.
+- **No exe is added to Windows**: Microsoft's own `dotnet` runs a small package from this folder. WebView2 keeps its files in `%LOCALAPPDATA%\VoiceAssistant`.
+- **Not yet**: interrupting it by voice, clicking and typing in apps, handing work to Claude Code.
+
+### How it is built
+
+Go decides everything. The part for Windows only does what Go asks, one line of JSON at a time. Dependencies point inward: `app` knows everything, and nothing knows `app`.
+
+| Part | Holds |
+|---|---|
+| `cmd/jarvis` | The command |
+| `internal/app` | Puts it all together, with the settings from `jarvis.toml` |
+| `internal/commands` | Requests understood by their wording alone, without AI |
+| `internal/assistant` | Plain commands first, then the AI model, one step at a time |
+| `internal/work` | The work list, done one at a time |
+| `internal/voice` | The spoken conversation: its name, follow-ups, calls |
+| `internal/screen` | What the window shows, and what was pressed in it |
+| `internal/speech`, `internal/sound` | Speech models; microphone and speakers |
+| `internal/models` | AI models, replaceable in the settings |
+| `internal/desktop` | Finding apps and windows, and talking to the system's helper |
+| `platform/windows` | The Windows part, in C#: the helper and the window |
+| `ui` | The page in the window; `ui/preview.html` shows every state through a local web server |
+
+**To add an ability**, add it to `internal/commands` (its wording), `internal/desktop` (the rule) and `platform/windows/Actions.cs` (the action), and to `internal/assistant/tools.go` if an AI model may use it too.
+
 ## Check
 
 ```sh
-bin/check                               # lint, types, tests and coverage
+bin/check                               # lint, types, tests and coverage; also runs on GitHub for every push
 .venv/bin/python checks/hearing.py      # hearing, with generated voices; takes minutes
 ```
