@@ -23,13 +23,11 @@ other_systems() {
 }
 windows_part() { dotnet test platform/windows.tests -p:RestoreLockedMode=true --artifacts-path build/check --nologo -v quiet; }
 page() { node --test 'ui/*.test.js'; }
-old_version() {
-  bin=.venv/bin
-  $bin/ruff check jarvis tests checks && $bin/mypy && $bin/coverage run -m unittest discover tests && $bin/coverage report --fail-under=70
-}
+online_voice() { (cd platform/online-voice && python3 -m unittest); }
 
-parts='formatting suspicious tests coverage other_systems page old_version'
+parts='formatting suspicious tests coverage other_systems page online_voice'
 if command -v dotnet > /dev/null; then parts="$parts windows_part"; else echo 'windows_part: SKIPPED, because the .NET SDK is missing'; fi
+[ -d models ] || echo 'hearing with the real models: SKIPPED, because bin/setup has not run'
 for part in $parts; do
   ($part > "$said/$part" 2>&1 && touch "$said/$part.passed") &
 done

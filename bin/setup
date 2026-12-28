@@ -1,11 +1,14 @@
 #!/bin/sh
-# Installs the packages, the speech models, the jarvis command and the background service. Safe to run again.
+# Installs the speech models and the program for the online voice. Safe to run again.
 set -e
 cd "$(dirname "$(dirname "$(readlink -f "$0")")")"
-root=$PWD
 releases=https://github.com/k2-fsa/sherpa-onnx/releases/download
 
-uv sync
+if command -v uv > /dev/null; then
+  uv sync --project platform/online-voice --locked
+else
+  echo "Without uv there is no online voice, and Jarvis uses the one on this computer. To add it: https://docs.astral.sh/uv/"
+fi
 
 mkdir -p models
 # download PATH SHA256: a file that is not exactly the expected one is thrown away.
@@ -27,12 +30,4 @@ if [ ! -f models/silero_vad.onnx ]; then
   mv models/download.part models/silero_vad.onnx
 fi
 
-mkdir -p "$HOME/.local/bin" "$HOME/.config/systemd/user"
-ln -sf "$root/bin/jarvis" "$HOME/.local/bin/jarvis"
-sed "s|@ROOT@|$root|" jarvis.service > "$HOME/.config/systemd/user/jarvis.service.new"
-rm -f "$HOME/.config/systemd/user/jarvis.service"
-mv "$HOME/.config/systemd/user/jarvis.service.new" "$HOME/.config/systemd/user/jarvis.service"
-systemctl --user daemon-reload
-# Both versions answer to the same name, so the Python one stays off while the new one starts by itself.
-bin/background status | grep -q "sign in: yes" || systemctl --user enable jarvis
-echo "Ready. Start it with: jarvis start"
+echo "Ready. Build Jarvis with: bin/build"

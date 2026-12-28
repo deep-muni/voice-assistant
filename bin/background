@@ -23,11 +23,6 @@ start() {
 }
 
 on() {
-  # Both versions answer to the same name, so only one of them may start by itself.
-  if systemctl --user --quiet is-enabled jarvis 2> /dev/null; then
-    systemctl --user disable --now jarvis
-    echo "The Python Jarvis no longer starts by itself; 'jarvis start' still starts it."
-  fi
   reg.exe add "$startup" /v Jarvis /t REG_EXPAND_SZ /d "\"$launcher\" -d $WSL_DISTRO_NAME --cd ~ -- \"$root/bin/background\" run" /f > /dev/null
   echo "Jarvis starts whenever you sign in to Windows."
   start
