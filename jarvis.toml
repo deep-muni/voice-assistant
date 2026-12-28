@@ -1,0 +1,36 @@
+# Which AI models Jarvis may use. Plain commands such as "open notepad" need none.
+#
+# To add one, copy a [models.NAME] block and put NAME in [jobs].
+# type "openai" fits Ollama, llama.cpp and most online services.
+# key_variable names the environment variable that holds the key; never write the key here.
+# To try them all: jarvis -test-models
+
+[models.laptop]
+type = "openai"
+address = "http://127.0.0.1:11434/v1"
+model = "qwen3.5:2b"
+timeout_seconds = 60
+
+# For each job, the models to try in order. An empty list means no AI.
+[jobs]
+conversation = ["laptop"]
+
+# What you call an app, and its name in the Start menu.
+[nicknames]
+"vs code" = "Visual Studio Code"
+"explorer" = "File Explorer"
+"files" = "File Explorer"
+
+# The .NET program that runs the Windows part. A name is looked up on the PATH; a full path works too.
+[windows]
+dotnet = "dotnet.exe"
+
+[voice]
+name = "Jarvis"
+# After an answer, how long you can go on without saying the name.
+stays_awake_seconds = 20
+# The folder with the speech models. A relative path starts at the jarvis program.
+models = "models"
+# Jarvis does not listen while another app uses the microphone, such as a call. These apps don't count.
+# msrdc.exe is WSL itself.
+not_calls = ["msrdc.exe", "obs64.exe", "Microsoft.ScreenSketch", "Clipchamp", "XboxGamingOverlay", "GameBar", "ScreenRec", "ShareX", "Loom", "Camtasia"]

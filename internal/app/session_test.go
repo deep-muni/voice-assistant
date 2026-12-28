@@ -1,0 +1,107 @@
+package app
+
+import (
+	"context"
+	"slices"
+	"sync"
+	"testing"
+	"testing/synctest"
+
+	"github.com/deep-muni/voice-assistant/internal/assistant"
+	"github.com/deep-muni/voice-assistant/internal/screen"
+	"github.com/deep-muni/voice-assistant/internal/work"
+)
+
+// desk is a working stand-in for Jarvis, its voice and its screen. Work called "long" lasts until it is stopped.
+type desk struct {
+	mu     sync.Mutex
+	shown  screen.State
+	awake  bool
+	asleep bool
+}
+
+func (d *desk) Answer(ctx context.Context, request string) assistant.Reply {
+	if request == "long" {
+		<-ctx.Done()
+	}
+	return assistant.Reply{Text: "Did " + request + ".", Worked: true}
+}
+
+func (d *desk) Wake()  { d.awake = true }
+func (d *desk) Quiet() { d.asleep = true }
+
+func (d *desk) show(state screen.State) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.shown = state
+}
+
+func (d *desk) session() *session {
+	started := newSession(d, d.show)
+	started.voice = d
+	return started
+}
+
+func (d *desk) expect(t *testing.T, mode screen.Mode, text string, list ...string) {
+	t.Helper()
+	synctest.Wait()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var titles []string
+	for _, item := range d.shown.Work {
+		titles = append(titles, string(item.Status)+" "+item.Title)
+	}
+	if d.shown.Mode != mode || d.shown.Text != text || !slices.Equal(titles, list) {
+		t.Errorf("shows %s %q with %q, want %s %q with %q", d.shown.Mode, d.shown.Text, titles, mode, text, list)
+	}
+}
+
+func TestATypedRequestIsCarriedOutAndShown(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var d desk
+		d.session().obey(t.Context(), screen.Press{Did: "ask", Text: "mute"})
+		d.expect(t, screen.Succeeded, "Did mute.", "done mute")
+	})
+}
+
+func TestStopEndsTheWorkAndTheListening(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var d desk
+		session := d.session()
+		session.obey(t.Context(), screen.Press{Did: "ask", Text: "long"})
+		d.expect(t, screen.Working, "long", "doing long")
+		session.obey(t.Context(), screen.Press{Did: "stop"})
+		d.expect(t, screen.Succeeded, "Stopped.")
+		if !d.asleep {
+			t.Error("Jarvis went on listening")
+		}
+	})
+}
+
+func TestWaitingWorkCanBeRemovedFromTheWindow(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var d desk
+		session := d.session()
+		session.obey(t.Context(), screen.Press{Did: "ask", Text: "long"})
+		synctest.Wait()
+		session.obey(t.Context(), screen.Press{Did: "ask", Text: "mute"})
+		d.expect(t, screen.Working, "long", "doing long", "next mute")
+		waiting := slices.IndexFunc(d.shown.Work, func(item work.Item) bool { return item.Status == work.Next })
+		session.obey(t.Context(), screen.Press{Did: "cancel", ID: d.shown.Work[waiting].ID})
+		d.expect(t, screen.Working, "long", "doing long")
+		session.obey(t.Context(), screen.Press{Did: "stop"})
+	})
+}
+
+func TestTheOrbWakesJarvisAndTheCountOpensTheList(t *testing.T) {
+	var d desk
+	presses := make(chan screen.Press, 3)
+	presses <- screen.Press{Did: "listen"}
+	presses <- screen.Press{Did: "toggleList"}
+	presses <- screen.Press{Did: "launch missiles"}
+	close(presses)
+	d.session().follow(t.Context(), presses)
+	if !d.awake || !d.shown.ListOpen {
+		t.Errorf("awake is %t, the list is open: %t", d.awake, d.shown.ListOpen)
+	}
+}
