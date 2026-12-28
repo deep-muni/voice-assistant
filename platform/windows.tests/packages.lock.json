@@ -95,8 +95,12 @@
       "jarvis-desktop": {
         "type": "Project",
         "dependencies": {
-          "Microsoft.Web.WebView2": "[1.0.4443.33, )"
+          "Microsoft.Web.WebView2": "[1.0.4443.33, )",
+          "jarvis-desktop-core": "[1.0.0, )"
         }
+      },
+      "jarvis-desktop-core": {
+        "type": "Project"
       }
     }
   }

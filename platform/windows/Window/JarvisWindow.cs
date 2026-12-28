@@ -1,6 +1,8 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
+using Jarvis.Desktop.Core;
+using Jarvis.Desktop.Native;
 
 namespace Jarvis.Desktop;
 

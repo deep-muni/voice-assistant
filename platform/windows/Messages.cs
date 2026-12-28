@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Jarvis.Desktop.Core;
 
 namespace Jarvis.Desktop;
 
@@ -45,12 +46,6 @@ internal sealed record Reply
     public byte[]? Played { get; init; }
 }
 
-/// <summary>A picture of one window: red, green and blue for each pixel, zipped, and every text in it.</summary>
-internal sealed record PictureInfo(int Width, int Height, string Pixels, IReadOnlyList<TextPlace> Texts);
-
-/// <summary>Where a text can be seen. A secret one is hidden whatever it says.</summary>
-internal sealed record TextPlace(string Text, bool IsSecret, int Left, int Top, int Right, int Bottom);
-
 /// <summary>Something the user did in the window. "show" only reports which part of the page is in use.</summary>
 internal sealed record Press
 {
@@ -70,16 +65,6 @@ internal sealed record Press
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int Down { get; init; }
 }
-
-internal sealed record AppInfo(string Id, string Name);
-
-/// <summary>An open window. The kind is terminal, browser, drawing or nothing.</summary>
-internal sealed record WindowInfo(long Id, string Title, string App, string? Kind, bool Front, bool Minimised);
-
-/// <summary>Something in a window. The value is what a field or document holds.</summary>
-internal sealed record ElementInfo(int Number, string Kind, string Name, string Value, string State);
-
-internal sealed class DesktopException(string message) : Exception(message);
 
 /// <summary>Tells the page to which side of the orb it opens, and how much room is there.</summary>
 internal sealed record Opening(bool Right, bool Up, int Room);

@@ -36,6 +36,9 @@
         "dependencies": {
           "Microsoft.Windows.SDK.Win32Metadata": "63.0.31-preview"
         }
+      },
+      "jarvis-desktop-core": {
+        "type": "Project"
       }
     }
   }

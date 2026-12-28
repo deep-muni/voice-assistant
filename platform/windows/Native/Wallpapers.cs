@@ -1,31 +1,19 @@
 using System.Runtime.InteropServices;
+using Jarvis.Desktop.Core;
 
-namespace Jarvis.Desktop;
+namespace Jarvis.Desktop.Native;
 
 /// <summary>The picture behind the windows.</summary>
-internal static partial class Wallpaper
+internal sealed partial class Wallpapers : IWallpapers
 {
     private const uint SetWallpaper = 0x14, GetWallpaper = 0x73, SaveAndTell = 0x3;
     private const int LongestPath = 260;
-    private static readonly string[] Pictures = [".jpg", ".jpeg", ".png", ".bmp"];
 
-    /// <summary>Picks another picture, from the user's own wallpapers and those that come with Windows.</summary>
-    public static void Change()
-    {
-        var current = Current();
-        var others = Folders().Where(Directory.Exists)
-            .SelectMany(folder => Directory.EnumerateFiles(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }))
-            .Where(file => Pictures.Contains(Path.GetExtension(file).ToLowerInvariant()) && !file.Equals(current, StringComparison.OrdinalIgnoreCase))
-            .ToArray();
-        if (others.Length == 0)
-        {
-            throw new DesktopException("I found no other wallpaper.");
-        }
-        if (!SystemParametersInfoW(SetWallpaper, 0, Random.Shared.GetItems(others, 1)[0], SaveAndTell))
-        {
-            throw new DesktopException("Windows did not let me change the wallpaper.");
-        }
-    }
+    /// <summary>The user's own wallpapers and those that come with Windows.</summary>
+    public IEnumerable<string> Files() => Folders().Where(Directory.Exists)
+        .SelectMany(folder => Directory.EnumerateFiles(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }));
+
+    public bool Use(string file) => SystemParametersInfoW(SetWallpaper, 0, file, SaveAndTell);
 
     private static IEnumerable<string> Folders()
     {
@@ -33,7 +21,7 @@ internal static partial class Wallpaper
         yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Web", "Wallpaper");
     }
 
-    private static unsafe string Current()
+    public unsafe string Current()
     {
         var path = stackalloc char[LongestPath];
         return ReadParametersInfo(GetWallpaper, LongestPath, path, 0) ? new string(path) : "";

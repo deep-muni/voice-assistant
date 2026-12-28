@@ -1,14 +1,10 @@
-namespace Jarvis.Desktop;
-
-internal readonly record struct Point(int X, int Y);
-
-internal readonly record struct Area(int Left, int Top, int Right, int Bottom);
+namespace Jarvis.Desktop.Core;
 
 /// <summary>
 /// Where the orb is, in real pixels. The orb never moves by itself: the bar and the list open towards the side with more
 /// room.
 /// </summary>
-internal readonly record struct Spot(Point Orb, bool OpensRight, bool OpensUp, double Scale, Area Screen)
+public readonly record struct Spot(Point Orb, bool OpensRight, bool OpensUp, double Scale, Area Screen)
 {
     /// <summary>The page, in its own pixels. It has room for everything on every side of the orb, which is in its middle.</summary>
     private const int PageWidth = 1000, PageHeight = 1360;

@@ -1,16 +1,11 @@
-using Microsoft.Win32;
-
-namespace Jarvis.Desktop;
+namespace Jarvis.Desktop.Core;
 
 /// <summary>Tells Jarvis what kind of window it is where other rules count, so that it needs to know no app of Windows.</summary>
-internal static class WindowKinds
+public sealed class WindowKinds(IBrowserList browsers)
 {
     private const string Terminal = "terminal";
     private const string Browser = "browser";
     private const string Drawing = "drawing";
-
-    /// <summary>Every browser that is installed for all users tells Windows about itself here.</summary>
-    private const string BrowserList = @"SOFTWARE\Clients\StartMenuInternet";
 
     /// <summary>The window of any program without one of its own, and that of Windows Terminal.</summary>
     private static readonly HashSet<string> TerminalClasses = ["ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS"];
@@ -26,38 +21,21 @@ internal static class WindowKinds
         ["draw.io"] = Drawing,
     };
 
-    private static readonly Lazy<HashSet<string>> InstalledBrowsers = new(FindBrowsers);
+    private readonly Lazy<HashSet<string>> installedBrowsers = new(() =>
+        browsers.Commands().Select(ProgramIn).Where(program => program.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase));
 
     /// <summary>Nothing for a window that is like any other.</summary>
-    public static string? Of(string app, string windowClass)
+    public string? Of(string app, string windowClass)
     {
         if (TerminalClasses.Contains(windowClass))
         {
             return Terminal;
         }
-        return KnownApps.TryGetValue(app, out var kind) ? kind : InstalledBrowsers.Value.Contains(app) ? Browser : null;
-    }
-
-    private static HashSet<string> FindBrowsers()
-    {
-        var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var root in new[] { Registry.LocalMachine, Registry.CurrentUser })
-        {
-            using var list = root.OpenSubKey(BrowserList);
-            foreach (var name in list?.GetSubKeyNames() ?? [])
-            {
-                using var command = list!.OpenSubKey(name + @"\shell\open\command");
-                if (command?.GetValue(null) is string line && ProgramIn(line) is { Length: > 0 } program)
-                {
-                    found.Add(program);
-                }
-            }
-        }
-        return found;
+        return KnownApps.TryGetValue(app, out var kind) ? kind : installedBrowsers.Value.Contains(app) ? Browser : null;
     }
 
     /// <summary>The name of the program that a command line starts.</summary>
-    internal static string ProgramIn(string commandLine)
+    private static string ProgramIn(string commandLine)
     {
         var path = commandLine.StartsWith('"') ? commandLine[1..].Split('"')[0] : commandLine.Split(".exe", 2, StringSplitOptions.None)[0];
         var name = path[(path.LastIndexOf('\\') + 1)..];

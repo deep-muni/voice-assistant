@@ -25,6 +25,7 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../windows.core/Jarvis.Desktop.Core.csproj" />
     <!-- Only the core of WebView2: the rest is for WPF and Windows Forms, which the plain .NET runtime does not have. -->
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" GeneratePathProperty="true" ExcludeAssets="build;buildTransitive;compile;runtime" />
     <Reference Include="$(PkgMicrosoft_Web_WebView2)/lib_manual/netcoreapp3.0/Microsoft.Web.WebView2.Core.dll" />

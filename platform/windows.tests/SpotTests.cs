@@ -1,3 +1,4 @@
+using Jarvis.Desktop.Core;
 using Xunit;
 
 namespace Jarvis.Desktop.Tests;

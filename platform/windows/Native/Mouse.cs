@@ -1,39 +1,26 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Jarvis.Desktop.Core;
 
-namespace Jarvis.Desktop;
+namespace Jarvis.Desktop.Native;
 
 /// <summary>Moves the mouse for a moment and puts it back where the user had it.</summary>
-internal static unsafe partial class Mouse
+internal sealed unsafe partial class Mouse : IMouse
 {
     private const uint Moved = 0x1, LeftDown = 0x2, LeftUp = 0x4, RightDown = 0x8, RightUp = 0x10, Wheel = 0x800, OnAllScreens = 0x4000, ToAPlace = 0x8000;
-    private const int Notch = 120, Notches = 5;
+    private const int Notch = 120;
     private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(25);
 
-    public static void Click(nint window, int x, int y, string how)
-    {
-        var (down, up) = how == "right" ? (RightDown, RightUp) : (LeftDown, LeftUp);
-        At(window, x, y, how == "double" ? [new() { Flags = down }, new() { Flags = up }, new() { Flags = down }, new() { Flags = up }] : [new() { Flags = down }, new() { Flags = up }]);
-    }
+    public void Do(Point place, IReadOnlyList<MouseMove> moves) => At(place, moves.Select(ToInput));
 
-    public static void Scroll(nint window, int x, int y, string direction) => At(window, x, y, new Input
-    {
-        Flags = Wheel,
-        Amount = direction switch
-        {
-            "up" => Notch * Notches,
-            "down" => -Notch * Notches,
-            _ => throw new DesktopException($"I can't scroll '{direction}'."),
-        },
-    });
+    public void Turn(Point place, int notches) => At(place, [new Input { Flags = Wheel, Amount = Notch * notches }]);
 
     /// <summary>Windows takes all of it in one piece, so a hand on the mouse can't get in between and move the click elsewhere.</summary>
-    private static void At(nint window, int x, int y, params ReadOnlySpan<Input> actions)
+    private static void At(Point place, IEnumerable<Input> actions)
     {
-        OpenWindows.MustShow(window, new Point(x, y));
         GetCursorPos(out var before);
         var all = Display.AllScreens();
-        ReadOnlySpan<Input> inputs = [new Input { X = Share(x - all.Left, all.Right - all.Left), Y = Share(y - all.Top, all.Bottom - all.Top), Flags = Moved | ToAPlace | OnAllScreens }, .. actions];
+        Input[] inputs = [new Input { X = Share(place.X - all.Left, all.Width), Y = Share(place.Y - all.Top, all.Height), Flags = Moved | ToAPlace | OnAllScreens }, .. actions];
         fixed (Input* first = inputs)
         {
             if (SendInput((uint)inputs.Length, first, Unsafe.SizeOf<Input>()) != inputs.Length)
@@ -44,6 +31,15 @@ internal static unsafe partial class Mouse
         Thread.Sleep(Settle);
         SetCursorPos(before.X, before.Y);
     }
+
+    private static Input ToInput(MouseMove move) => move switch
+    {
+        MouseMove.LeftDown => new Input { Flags = LeftDown },
+        MouseMove.LeftUp => new Input { Flags = LeftUp },
+        MouseMove.RightDown => new Input { Flags = RightDown },
+        MouseMove.RightUp => new Input { Flags = RightUp },
+        _ => throw new ArgumentOutOfRangeException(nameof(move)),
+    };
 
     /// <summary>Windows wants places as parts of 65536, whatever the size of the screens. The middle of a pixel avoids its neighbour.</summary>
     private static int Share(int place, int whole) => (int)(((place * 2L) + 1) * 32768 / whole);
@@ -65,5 +61,5 @@ internal static unsafe partial class Mouse
     private static partial bool SetCursorPos(int x, int y);
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetCursorPos(out Point position);
+    private static partial bool GetCursorPos(out NativePoint position);
 }

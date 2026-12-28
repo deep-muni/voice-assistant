@@ -1,28 +1,17 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
+using Jarvis.Desktop.Core;
 
-namespace Jarvis.Desktop;
+namespace Jarvis.Desktop.Native;
 
 /// <summary>The apps in the Start menu, both classic and from the Store.</summary>
-internal static partial class InstalledApps
+internal sealed partial class AppFolder : IAppFolder
 {
     private const string Folder = "shell:AppsFolder";
     private static readonly Guid EnumerateItems = new("94f60519-2850-4924-aa5a-d15e84868039");
 
-    private static readonly object Loading = new();
-    private static IReadOnlyList<AppInfo> known = [];
-
-    /// <summary>Windows needs seconds to list the apps, so the list is kept and read again only when asked.</summary>
-    public static IReadOnlyList<AppInfo> List(bool fresh = false)
-    {
-        lock (Loading)
-        {
-            return known = fresh || known.Count == 0 ? Read() : known;
-        }
-    }
-
-    private static List<AppInfo> Read()
+    public IReadOnlyList<AppInfo> Read()
     {
         var folderType = typeof(IShellItem).GUID;
         Marshal.ThrowExceptionForHR(SHCreateItemFromParsingName(Folder, 0, in folderType, out var folder));
@@ -37,12 +26,8 @@ internal static partial class InstalledApps
         return apps;
     }
 
-    public static void Open(string id)
+    public void Start(string id)
     {
-        if (!List().Any(app => app.Id == id))
-        {
-            throw new DesktopException("That app is not in the Start menu.");
-        }
         using var started = Process.Start(new ProcessStartInfo($@"{Folder}\{id}") { UseShellExecute = true });
     }
 

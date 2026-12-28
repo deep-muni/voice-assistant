@@ -2,6 +2,8 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Microsoft.Web.WebView2.Core;
+using Jarvis.Desktop.Core;
+using Jarvis.Desktop.Native;
 
 namespace Jarvis.Desktop;
 
@@ -205,7 +207,7 @@ internal sealed unsafe partial class Frame
     private struct Monitor
     {
         public int Size;
-        public Area Whole, WorkArea;
+        public NativeArea Whole, WorkArea;
         public uint Flags;
     }
 
@@ -237,9 +239,9 @@ internal sealed unsafe partial class Frame
     private static partial bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetCursorPos(out Point pointer);
+    private static partial bool GetCursorPos(out NativePoint pointer);
     [LibraryImport("user32.dll")]
-    private static partial nint MonitorFromPoint(Point point, uint otherwise);
+    private static partial nint MonitorFromPoint(NativePoint point, uint otherwise);
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetMonitorInfoW(nint monitor, ref Monitor found);

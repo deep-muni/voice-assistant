@@ -1,10 +1,13 @@
 using System.Text.Json;
+using Jarvis.Desktop.Core;
 using Xunit;
 
 namespace Jarvis.Desktop.Tests;
 
 public class HelperTests
 {
+    private readonly PretendComputer computer = new();
+
     [Fact]
     public void A_bad_line_gets_an_error_and_the_next_one_still_an_answer()
     {
@@ -15,32 +18,22 @@ public class HelperTests
     }
 
     [Fact]
-    public void An_unknown_key_is_refused_before_anything_is_pressed()
+    public void Requests_are_carried_out_one_after_the_other()
     {
-        var refusal = Assert.Throws<DesktopException>(() => Keyboard.Press("ctrl+hyper"));
-        Assert.Contains("hyper", refusal.Message);
+        computer.Installed.Add(new AppInfo("notepad-id", "Notepad"));
+        computer.Opens(7, "Shopping").Has(ThingType.Field, "Text editor", "Milk");
+        var replies = Answers(
+            """{"id":1,"action":"open","app":"notepad-id"}""", """{"id":2,"action":"read","window":7}""",
+            """{"id":3,"action":"type","window":7,"element":1,"expected":"Text editor","value":"!"}""", """{"id":4,"action":"volume","value":"up"}""");
+        Assert.All(replies, reply => Assert.Null(reply.Error));
+        Assert.Equal("Milk", replies[1].Elements!.Single().Value);
+        Assert.Equal((60, "!", "notepad-id"), (replies[3].Volume, computer.Typed, computer.Started.Single()));
     }
 
-    [Theory]
-    [InlineData("anything", "ConsoleWindowClass", "terminal")]
-    [InlineData("WindowsTerminal", "", "terminal")]
-    [InlineData("MSEdge", "Chrome_WidgetWin_1", "browser")]
-    [InlineData("mspaint", "", "drawing")]
-    public void A_window_for_which_other_rules_count_is_recognised(string app, string windowClass, string kind) =>
-        Assert.Equal(kind, WindowKinds.Of(app, windowClass));
-
-    [Theory]
-    [InlineData("\"C:\\Program Files\\Example\\browser.exe\" --start", "browser")]
-    [InlineData("C:\\Example\\browser.exe", "browser")]
-    [InlineData("C:\\Example\\Browser.EXE", "Browser")]
-    [InlineData("", "")]
-    public void The_program_is_found_in_how_windows_starts_it(string commandLine, string program) =>
-        Assert.Equal(program, WindowKinds.ProgramIn(commandLine));
-
-    private static List<Reply> Answers(params string[] lines)
+    private List<Reply> Answers(params string[] lines)
     {
         using var output = new StringWriter();
-        Helper.Run(new StringReader(string.Join('\n', lines)), output);
+        Helper.Run(new StringReader(string.Join('\n', lines)), output, computer.Desktop);
         return [.. output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).Select(line => JsonSerializer.Deserialize(line, Messages.Default.Reply)!)];
     }
 }

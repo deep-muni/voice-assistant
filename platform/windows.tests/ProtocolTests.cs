@@ -32,8 +32,13 @@ public class ProtocolTests
     }
 
     [Fact]
-    public void Every_agreed_action_exists() =>
-        Assert.All(Exchanges, exchange => Assert.True(Actions.Exists((string)exchange!["request"]!["action"]!)));
+    public void Every_agreed_action_exists()
+    {
+        using var output = new StringWriter();
+        Helper.Run(new StringReader(string.Join('\n', Exchanges.Select(exchange => exchange!["request"]!.ToJsonString()))), output, new PretendComputer().Desktop);
+        Assert.DoesNotContain("There is no action", output.ToString());
+        Assert.Equal(Exchanges.Count, output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).Length);
+    }
 
     /// <summary>Jarvis leaves out what has no value.</summary>
     private static JsonObject WithoutDefaults(JsonObject message)

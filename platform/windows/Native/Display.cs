@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
+using Jarvis.Desktop.Core;
 
-namespace Jarvis.Desktop;
+namespace Jarvis.Desktop.Native;
 
 /// <summary>Makes Windows report real pixels, so windows land in the right place on scaled screens.</summary>
 static partial class Display
