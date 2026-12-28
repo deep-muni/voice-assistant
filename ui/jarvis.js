@@ -1,4 +1,4 @@
-import { orb } from './orb.js'
+import { lookOf, orb } from './orb.js'
 import { grouped, summary } from './work.js'
 
 const shapes = {
@@ -172,7 +172,9 @@ export function mount(root, does) {
     const idle = state.mode === 'idle'
     current = state
     root.dataset.mode = state.mode
-    light.look(idle && state.paused ? 'paused' : state.mode)
+    const look = lookOf(state)
+    root.dataset.look = look
+    light.look(look)
     form.hidden = !idle
     caption.hidden = idle
     field.placeholder = state.paused ? 'In a call. Type here' : 'Say “Jarvis” or type'

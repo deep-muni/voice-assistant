@@ -216,6 +216,7 @@ func (c *Conversation) respond(ctx context.Context, sentence string, sound <-cha
 		return
 	}
 	isMeant := c.isExpected() || isAddressed
+	c.attend(Awake)
 	turn, end := c.startTurn(ctx)
 	defer end()
 	reply := Reply{Text: c.Greeting}

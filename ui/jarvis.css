@@ -55,11 +55,11 @@
 .jarvis .orb:has(canvas) { background: none; }
 /* Without WebGL the orb is plain, with the same colours. */
 .jarvis:is([data-mode=listening], [data-mode=working], [data-mode=speaking], [data-mode=asking]) .orb:not(:has(canvas)) { animation: breathe 1.2s ease-in-out infinite alternate; }
-.jarvis[data-mode=listening] .orb { --orb: #1fd873; --orb-deep: #04603a; }
-.jarvis[data-mode=working] .orb { --orb: #ffd21f; --orb-deep: #8a5a00; }
-.jarvis[data-mode=speaking] .orb { --orb: #2f9bff; --orb-deep: #0a2fd0; }
-.jarvis[data-mode=asking] .orb { --orb: #b567ff; --orb-deep: #4a12c4; }
-.jarvis[data-mode=problem] .orb { --orb: #ff3b4e; --orb-deep: #6a0714; }
+.jarvis[data-look=listening] .orb { --orb: #1fd873; --orb-deep: #04603a; }
+.jarvis[data-look=working] .orb { --orb: #ffd21f; --orb-deep: #8a5a00; }
+.jarvis[data-look=speaking] .orb { --orb: #2f9bff; --orb-deep: #0a2fd0; }
+.jarvis[data-look=asking] .orb { --orb: #b567ff; --orb-deep: #4a12c4; }
+.jarvis[data-look=problem] .orb { --orb: #ff3b4e; --orb-deep: #6a0714; }
 .jarvis .middle { flex: 1; align-self: center; }
 .jarvis .ask input { width: 100%; height: 44px; padding: 0 6px; border: 0; border-radius: 12px; font: inherit; font-size: 16px; color: inherit; background: none; caret-color: var(--signal); }
 .jarvis .ask input::placeholder { color: var(--soft); opacity: 1; }

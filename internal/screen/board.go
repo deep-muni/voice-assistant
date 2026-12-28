@@ -26,9 +26,11 @@ const (
 
 // State is all the window needs to draw itself.
 type State struct {
-	Mode     Mode        `json:"mode"`
-	Text     string      `json:"text"`
-	Paused   bool        `json:"paused"`
+	Mode   Mode   `json:"mode"`
+	Text   string `json:"text"`
+	Paused bool   `json:"paused"`
+	// Listens means that the next words need no name, whatever else is shown.
+	Listens  bool        `json:"listens"`
 	ListOpen bool        `json:"listOpen"`
 	Work     []work.Item `json:"work"`
 }
@@ -46,6 +48,8 @@ type Board struct {
 	question  []work.Item
 	result    result
 	saying    string
+	// isPreparing means that the answer is known and its voice is being made.
+	isPreparing bool
 	// tellsFailure means that what is being said is why something did not work.
 	tellsFailure bool
 	listOpen     bool
@@ -97,11 +101,19 @@ func (b *Board) all() []work.Item {
 
 func (b *Board) ToggleList() { b.change(func() { b.listOpen = !b.listOpen && len(b.all()) > 0 }) }
 
+// Prepares shows that an answer is about to be said.
+func (b *Board) Prepares() {
+	b.change(func() { b.isPreparing, b.tellsFailure = true, b.hasFailed() })
+}
+
+func (b *Board) hasFailed() bool { return b.result.mode == Failed && time.Now().Before(b.result.until) }
+
 // Says shows what Jarvis is saying, until it is told that nothing is said any more.
 func (b *Board) Says(text string) {
 	b.change(func() {
 		b.saying = text
-		b.tellsFailure = text != "" && b.result.mode == Failed && time.Now().Before(b.result.until)
+		b.tellsFailure = text != "" && (b.tellsFailure || b.hasFailed())
+		b.isPreparing = false
 		if text == "" {
 			b.result = result{}
 		}
@@ -130,7 +142,7 @@ func (b *Board) state() State {
 	if !b.ShowsWords && (b.saying != "" || mode == Working || mode == Listening) {
 		text = ""
 	}
-	return State{Mode: mode, Text: text, Paused: b.attention == voice.Paused, ListOpen: b.listOpen, Work: b.all()}
+	return State{Mode: mode, Text: text, Paused: b.attention == voice.Paused, Listens: b.attention == voice.Awake, ListOpen: b.listOpen, Work: b.all()}
 }
 
 // headline is the most important thing going on.
@@ -145,6 +157,9 @@ func (b *Board) headline() (Mode, string) {
 		if item.Status == work.Doing {
 			return Working, item.Title
 		}
+	}
+	if b.isPreparing && len(b.question) == 0 {
+		return Working, ""
 	}
 	if len(b.question) > 0 {
 		return Asking, b.question[0].Title

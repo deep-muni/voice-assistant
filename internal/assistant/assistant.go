@@ -24,6 +24,7 @@ const (
 	cannotDoIt    = "Sorry, I can't do that yet."
 	cannotFindIt  = "Sorry, I couldn't find that on this computer."
 	somethingWent = "Sorry, that didn't work. "
+	lostTheThread = "I lost my thread there. Could you say that again?"
 	partOfTheWay  = "I got part of the way. "
 )
 
@@ -220,6 +221,11 @@ func (a *Assistant) takeSteps(ctx context.Context, s *steps, agreed string) Repl
 			reply.Unclear = len(s.calls) == 0
 			return reply
 		}
+		if len(answer.Calls) == 0 && isThinkingAloud(answer.Text) && !s.isReworded {
+			s.isReworded = true
+			s.situation += "\nYour last answer was about the user instead of to them. Answer again, speaking to the user."
+			continue
+		}
 		if len(answer.Calls) == 0 || s.include(answer.Calls[0]) {
 			return a.conclude(s, answer.Text)
 		}
@@ -230,6 +236,8 @@ func (a *Assistant) takeSteps(ctx context.Context, s *steps, agreed string) Repl
 // conclude says how things are at the end, not every step on the way.
 func (a *Assistant) conclude(s *steps, words string) Reply {
 	switch {
+	case isThinkingAloud(words):
+		return a.reply(lostTheThread, false)
 	case words != "":
 		return Reply{Text: words, Worked: true}
 	case s.latest != "":
@@ -297,6 +305,8 @@ type steps struct {
 	look int
 	// isLooking means that the latest step was one in a window.
 	isLooking bool
+	// isReworded means that the model was already asked to say its answer in another way.
+	isReworded bool
 }
 
 func (s *steps) ask(answer models.Answer) {
@@ -342,7 +352,10 @@ func explain(err error) string {
 	if errors.Is(err, tools.ErrMadeUp) {
 		return cannotDoIt
 	}
-	return somethingWent + err.Error()
+	if explained, isMeantForUser := errors.AsType[desktop.Explained](err); isMeantForUser {
+		return somethingWent + explained.Error()
+	}
+	return "Sorry, something went wrong there."
 }
 
 func (a *Assistant) remember(from models.Speaker, text string) {

@@ -52,7 +52,7 @@ func converseAloud(ctx context.Context, settings voiceSettings, callsYou string,
 		StaysAwake:  time.Duration(settings.StaysAwakeSeconds) * time.Second,
 		Ears:        movingEars{Ears: ears, move: window.Hear, louder: &sound.Gain{}},
 		HearingRate: speech.HearingRate,
-		Mouth:       mouth{voice: reader, says: session.board.Says, move: window.Hear},
+		Mouth:       mouth{voice: reader, prepares: session.board.Prepares, says: session.board.Says, move: window.Hear},
 		Answer:      session.answerAloud,
 		InCall:      desktop.WatchCalls(ctx, helper.MicrophoneUsers, settings.NotCalls).InCall,
 		Attends:     session.board.Attention,
@@ -130,20 +130,22 @@ func (e movingEars) Hear(chunk []float32) (string, bool) {
 }
 
 type mouth struct {
-	voice *speech.Voices
-	says  func(text string)
-	move  func(level float64)
+	voice    *speech.Voices
+	prepares func()
+	says     func(text string)
+	move     func(level float64)
 }
 
 func (m mouth) Say(ctx context.Context, text string, starts func(sound []float32, rate int)) error {
 	started := time.Now()
+	m.prepares()
+	defer m.says("")
 	spoken, err := m.voice.Speak(ctx, text)
 	if err != nil {
 		return err
 	}
 	slog.Info("speaks", "after", time.Since(started).Round(time.Millisecond))
 	m.says(text)
-	defer m.says("")
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	words := voice.LongerPauses(spoken.Sound, spoken.Rate)

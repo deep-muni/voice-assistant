@@ -119,6 +119,30 @@ func TestAnEmptyWorkListIsStillAList(t *testing.T) {
 	}).Attention(voice.Asleep)
 }
 
+func TestTheOrbKeepsItsColourWhileAnAnswerGetsItsVoice(t *testing.T) {
+	for _, test := range []struct {
+		worked bool
+		want   Mode
+	}{{true, Working}, {false, Failed}} {
+		synctest.Test(t, func(t *testing.T) {
+			var latest atomic.Pointer[State]
+			board := NewBoard(func(state State) { latest.Store(&state) })
+			board.Attention(voice.Awake)
+			board.Result("", test.worked)
+			board.Prepares()
+			time.Sleep(2 * resultStays)
+			synctest.Wait()
+			if shown := latest.Load(); shown.Mode != test.want {
+				t.Errorf("worked %t: shows %s, want %s", test.worked, shown.Mode, test.want)
+			}
+			board.Says("")
+			if shown := latest.Load(); shown.Mode != Listening {
+				t.Errorf("without a voice: shows %s", shown.Mode)
+			}
+		})
+	}
+}
+
 func TestAFailureIsShownForAsLongAsItIsTold(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var latest atomic.Pointer[State]

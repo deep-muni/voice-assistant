@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os/exec"
@@ -191,7 +190,7 @@ func (h *Helper) answer(ctx context.Context, question request) (reply, error) {
 			return reply{}, fmt.Errorf("desktop helper, %s: it stopped unexpectedly", question.Action)
 		}
 		if answer.Error != "" {
-			return reply{}, errors.New(answer.Error)
+			return reply{}, failureOf(question.Action, answer.Error)
 		}
 		return answer, nil
 	case <-ctx.Done():

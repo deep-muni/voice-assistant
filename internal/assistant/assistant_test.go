@@ -279,7 +279,7 @@ func TestWithoutAModelJarvisSaysItCannotDoIt(t *testing.T) {
 }
 
 func TestAFailedCommandIsExplained(t *testing.T) {
-	answer(t, &screen{broken: errors.New("Windows blocked it.")}, &scripted{}, "mute", "Sorry, that didn't work. Windows blocked it.")
+	answer(t, &screen{broken: desktop.Explained("Windows blocked it.")}, &scripted{}, "mute", "Sorry, that didn't work. Windows blocked it.")
 }
 
 func TestOnlyTheLatestPartOfALongConversationIsSent(t *testing.T) {
@@ -304,6 +304,18 @@ func TestSeveralPlainCommandsNeedNoModel(t *testing.T) {
 
 func TestWhatWasDoneBeforeAFailureIsStillReported(t *testing.T) {
 	answer(t, &screen{}, &scripted{err: models.ErrNoModel}, "mute and open nothing", "I got part of the way. Sorry, I couldn't find that on this computer.")
+}
+
+func TestTechnicalFailuresAreNotSpoken(t *testing.T) {
+	answer(t, &screen{broken: errors.New("desktop helper, volume: it stopped unexpectedly")}, &scripted{}, "mute", "Sorry, something went wrong there.")
+}
+
+func TestJarvisTalksToTheUserAndNotAboutThem(t *testing.T) {
+	thinking := models.Answer{Text: "The user's message seems cut off, so I'll ask them to finish it."}
+	model := &scripted{answers: []models.Answer{thinking, {Text: "What shall I think about?"}}}
+	answer(t, &screen{}, model, "can you think about", "What shall I think about?")
+	answer(t, &screen{}, &scripted{answers: []models.Answer{thinking, thinking}}, "can you think about", "I lost my thread there. Could you say that again?")
+	answer(t, &screen{}, says("The user table has nine rows."), "how many rows are there", "The user table has nine rows.")
 }
 
 func TestTheModelGoesOnWithTheRestOfARequest(t *testing.T) {
