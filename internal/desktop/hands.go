@@ -76,7 +76,7 @@ func (h *Hands) Offers() []models.Tool {
 		{Name: "click", Demanding: true, Description: "Click something in the window that was read last. It returns the window as it is afterwards.",
 			Parameters: asked(map[string]any{"number": number, "how": map[string]any{"type": "string", "enum": []string{"double", "right"}, "description": "Leave it out for a normal click"},
 				"at": map[string]any{"type": "array", "items": map[string]any{"type": "number"}, "description": "Only to hit one place inside something big, such as a spot in a picture to fill with colour: [x, y] in percent of it, from its top left, as for drawing. Look at the picture first."}}, "number")},
-		{Name: "type_text", Demanding: true, Description: "Type text in the window that was read last. It also works without a field: in a calculator, type a whole sum such as 12*3= instead of clicking its keys.",
+		{Name: "type_text", Demanding: true, Description: "Type text in the window that was read last. It does not work in terminals. It also works without a field: in a calculator, type a whole sum such as 12*3= instead of clicking its keys.",
 			Parameters: asked(map[string]any{"text": text("The text"), "number": map[string]any{"type": "integer", "description": "The field; leave it out to type where the cursor is"}}, "text")},
 		{Name: "press_keys", Demanding: true, Description: "Press a key or keys together in the window that was read last. It returns the window as it is afterwards.",
 			Parameters: asked(map[string]any{"keys": text(`Such as "enter", "ctrl+s" or "alt+left"; the same key several times as "right right right"`)}, "keys")},

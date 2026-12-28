@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -287,11 +288,12 @@ func (c *Control) listWindows(ctx context.Context) (string, error) {
 }
 
 func (c *Control) fullName(name string) string {
-	name = strings.ToLower(name)
-	if full, known := c.nicknames[name]; known {
-		return strings.ToLower(full)
+	for _, written := range []string{name, inWords(name)} {
+		if full, known := c.nicknames[strings.ToLower(written)]; known {
+			return strings.ToLower(full)
+		}
 	}
-	return name
+	return strings.ToLower(name)
 }
 
 // appsNamed prefers an app with exactly this name over those that only contain it.
@@ -316,9 +318,14 @@ func withoutVariants(apps []App) []App {
 	})
 }
 
+// inWords takes names of programs such as WindowsTerminal apart.
+func inWords(name string) string { return joined.ReplaceAllString(name, "$1 $2") }
+
+var joined = regexp.MustCompile(`(\p{Ll})(\p{Lu})`)
+
 // contains reports whether every word of name starts a word of text, so "power" finds "PowerPoint".
 func contains(text, name string) bool {
-	words := strings.FieldsFunc(strings.ToLower(text), isSeparator)
+	words := strings.FieldsFunc(strings.ToLower(text+" "+inWords(text)), isSeparator)
 	wanted := strings.FieldsFunc(name, isSeparator)
 	for _, part := range wanted {
 		if !anyStartsWith(words, part) {

@@ -323,3 +323,16 @@ func TestTheVolumeCannotGoBeyondItsEnds(t *testing.T) {
 		}
 	}
 }
+
+func TestAProgramIsFoundByTheNameOfItsFile(t *testing.T) {
+	pc := &computer{apps: []App{{ID: "1", Name: "Terminal"}}, windows: []Window{{ID: 7, Title: "Ubuntu", App: "WindowsTerminal"}}}
+	control := NewControl(pc, map[string]string{"windows terminal": "Terminal"}, nil)
+	for _, command := range []commands.Command{{Kind: commands.OpenApp, Target: "WindowsTerminal"}, {Kind: commands.SwitchTo, Target: "terminal"}} {
+		if _, err := control.Do(t.Context(), command); err != nil {
+			t.Errorf("%s: %v", command.Target, err)
+		}
+	}
+	if len(pc.opened) != 1 || pc.front != 7 {
+		t.Errorf("opened %v, window %d in front", pc.opened, pc.front)
+	}
+}

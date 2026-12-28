@@ -73,6 +73,8 @@ environment = { GH_PROMPT_DISABLED = "1", NO_COLOR = "1" }
 # What you call an app, and its name in the Start menu.
 [nicknames]
 "vs code" = "Visual Studio Code"
+"windows terminal" = "Terminal"
+"command line" = "Terminal"
 "explorer" = "File Explorer"
 "files" = "File Explorer"
 "email" = "Outlook"

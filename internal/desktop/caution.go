@@ -12,7 +12,7 @@ import (
 
 var (
 	errPrivate     = errors.New("that app holds private messages or passwords, so nobody may look into it")
-	errTerminal    = errors.New("typing and clicking in terminals is not allowed; use run_command")
+	errTerminal    = errors.New("typing and clicking in terminals is not allowed; use run_command, with in_terminal when the user wants to see it in a terminal")
 	errNothingRead = errors.New("read a window first")
 	errNothingNew  = errors.New("all of it was drawn, but nothing new can be seen. Read the window: if a pencil or brush is selected, it was there already, so don't draw it again; otherwise select one first")
 	errClosed      = errors.New("that window is closed")

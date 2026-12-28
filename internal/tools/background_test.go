@@ -2,6 +2,7 @@ package tools
 
 import (
 	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -171,5 +172,31 @@ func TestTheNewestLinesOfALongOutputAreKept(t *testing.T) {
 	result, err := agree(t, NewShell(nil), command(t, "seq 1 9000; echo it broke here; exit 3"))
 	if err != nil || !strings.HasPrefix(result.Text, "It failed") || !strings.HasSuffix(result.Text, "it broke here") {
 		t.Errorf("got %d characters, %v", len(result.Text), err)
+	}
+}
+
+func TestACommandRunsInATerminalThatStaysOpen(t *testing.T) {
+	w := watch()
+	run := call(t, "run_command", map[string]any{"command": `echo "it's; here" && greet`, "purpose": "greet", "in_terminal": true})
+	t.Setenv("SHELL", "/bin/bash")
+	t.Setenv("HOME", t.TempDir())
+	if err := os.WriteFile(os.Getenv("HOME")+"/.bashrc", []byte("alias greet='echo hello from an alias'\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := agree(t, NewShell(w.Background), run); err != nil {
+		t.Fatal(err)
+	}
+	commandLine := next(t, w.shown)
+	terminal := exec.Command(commandLine[0], commandLine[1:]...)
+	ownGroup(terminal)
+	terminal.Stdin = strings.NewReader("echo still open\n")
+	said, _ := terminal.Output()
+	for _, wanted := range []string{`$ echo "it's; here" && greet`, "it's; here\n", "hello from an alias\n", "still open\n"} {
+		if !strings.Contains(string(said), wanted) {
+			t.Errorf("%q is missing in %q", wanted, said)
+		}
+	}
+	if ran(commandLine[len(commandLine)-1]) {
+		t.Error("the file was left behind")
 	}
 }
