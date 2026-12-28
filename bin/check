@@ -6,7 +6,7 @@ least_covered=85
 said=$(mktemp -d)
 trap 'rm -rf "$said"' EXIT
 
-formatting() { test -z "$(gofmt -l cmd internal)" || { gofmt -l cmd internal; return 1; }; }
+formatting() { test -z "$(gofmt -l cmd internal platform/start)" || { gofmt -l cmd internal platform/start; return 1; }; }
 suspicious() { go vet ./... && go tool staticcheck ./...; }
 tests() { go test -race ./...; }
 # Apart from the tests above, because looking for races makes counting many times slower.

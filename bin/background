@@ -1,81 +1,87 @@
 #!/bin/sh
-# Keeps Jarvis running without a terminal. Usage: bin/background on|off|start|status|shortcut|no-shortcut
+# Starts Jarvis without a terminal and keeps it running. Usage: bin/background on|off|start|status|shortcut|no-shortcut
+# What differs between systems is in platform/start. Windows without WSL has no part there yet.
 set -e
 root=$(dirname "$(dirname "$(readlink -f "$0")")")
+parts=$root/platform/start
 program=$root/build/jarvis/jarvis
 lock=${XDG_RUNTIME_DIR:-/tmp}/jarvis-background.lock
-startup='HKCU\Software\Microsoft\Windows\CurrentVersion\Run'
-# Windows programs complain when they are started from a folder of Linux, so they start from their own.
-windows=$(dirname "$(command -v cmd.exe)")
-# Part of WSL, made by Microsoft: it starts a program in WSL without showing a terminal.
-launcher='%ProgramFiles%\WSL\wslg.exe'
-launched="-d $WSL_DISTRO_NAME --cd ~ -- \"$root/bin/background\" run"
-# Where Windows looks up a name typed into Win + R. It wants .exe in the name; no such file exists.
-typed_name='HKCU\Software\Microsoft\Windows\CurrentVersion\App Paths\jarvis.exe'
-# The shortcuts' icon is a copy on the Windows side, so that it also shows while WSL is not running.
-icon='%LOCALAPPDATA%\VoiceAssistant\jarvis.ico'
+# Windows and other systems start Jarvis from here, a place that stays the same when Jarvis's folder moves.
+fixed=${XDG_DATA_HOME:-$HOME/.local/share}/jarvis
+starter=$fixed/start
 most_failures=20
 pause=15
 steady=300
 
+case "$(uname -s)" in
+  Darwin) system=macos ;;
+  *) if [ -n "$WSL_DISTRO_NAME" ]; then system=wsl; else system=linux; fi ;;
+esac
+. "$parts/$system.sh"
+
 is_running() { ! flock -n "$lock" true; }
 
+must_be_built() { [ -x "$program" ] || { tell "Jarvis is not built yet. Run bin/build in $root first."; exit 1; }; }
+
+needs_window() { [ "$has_window" = yes ] || { echo "Jarvis has no window on this system yet, so it can't run in the background. bin/background start opens it in the terminal." >&2; exit 1; }; }
+
+# Puts the starter in its fixed place, and tells it where Jarvis is.
+remember() {
+  mkdir -p "$fixed"
+  printf '%s\n' "$root" > "$fixed/folder"
+  ls -di "$root" | awk '{ print $1 }' > "$fixed/number"
+  cp "$parts/$system.sh" "$fixed/system.sh"
+  cp "$parts/jarvis.ico" "$fixed/jarvis.ico"
+  cp "$parts/starter.sh" "$starter"
+  chmod 755 "$starter"
+}
+
 start() {
-  [ -x "$program" ] || { echo "Run bin/build first." >&2; exit 1; }
+  must_be_built
+  if [ "$has_window" != yes ]; then exec "$program"; fi
   if is_running; then echo "Jarvis is already running."; return; fi
-  found=$(cd "$windows" && cmd.exe /c "echo $launcher" 2> /dev/null | tr -d '\r')
-  # The launcher stays as long as Jarvis does.
-  (cd "$windows" && setsid -f "$(wslpath "$found")" -d "$WSL_DISTRO_NAME" --cd '~' -- "$root/bin/background" run > /dev/null 2>&1 < /dev/null)
+  open_hidden
   echo "Jarvis is starting. Its orb appears in a few seconds, where you left it."
 }
 
 on() {
-  reg.exe add "$startup" /v Jarvis /t REG_EXPAND_SZ /d "\"$launcher\" $launched" /f > /dev/null
-  echo "Jarvis starts whenever you sign in to Windows."
+  needs_window
+  remember
+  start_at_sign_in
+  echo "Jarvis starts whenever you sign in."
   start
 }
 
 off() {
-  reg.exe delete "$startup" /v Jarvis /f > /dev/null 2>&1 || true
+  needs_window
+  no_start_at_sign_in
   echo "Jarvis no longer starts by itself. If it is running, close it in its window."
 }
 
 status() {
-  if reg.exe query "$startup" /v Jarvis > /dev/null 2>&1; then echo "Starts when you sign in: yes"; else echo "Starts when you sign in: no"; fi
+  needs_window
+  if starts_at_sign_in; then echo "Starts when you sign in: yes"; else echo "Starts when you sign in: no"; fi
   if is_running; then echo "Running now: yes"; else echo "Running now: no"; fi
 }
 
-in_powershell() { (cd "$windows" && powershell.exe -NoProfile -Command -) | tr -d '\r'; }
-
-as_powershell_text() { printf "'%s'" "$(printf %s "$1" | sed "s/'/''/g")"; }
-
-# Reads the places for shortcuts from Windows, because the desktop may be in OneDrive.
 shortcut() {
-  made=$(in_powershell << END
-\$files = 'Programs', 'Desktop' | ForEach-Object { Join-Path ([Environment]::GetFolderPath(\$_)) 'Jarvis.lnk' }
-\$shell = New-Object -ComObject WScript.Shell
-\$icon = [Environment]::ExpandEnvironmentVariables('$icon')
-New-Item -ItemType Directory -Force (Split-Path \$icon) | Out-Null
-Copy-Item -LiteralPath $(as_powershell_text "$(wslpath -w "$root/platform/windows/jarvis.ico")") \$icon
-foreach (\$file in \$files) { \$link = \$shell.CreateShortcut(\$file); \$link.TargetPath = [Environment]::ExpandEnvironmentVariables('$launcher'); \$link.Arguments = $(as_powershell_text "$launched"); \$link.Description = 'Start Jarvis'; \$link.IconLocation = \$icon; \$link.Save() }
-New-Item -Force 'Registry::$typed_name' -Value \$files[0] | Out-Null
-if ((Test-Path \$icon) -and (Test-Path \$files[0]) -and (Test-Path \$files[1]) -and (Test-Path 'Registry::$typed_name')) { 'made' }
-END
-  )
-  [ "$made" = made ] || { echo "Windows did not make the shortcuts." >&2; exit 1; }
-  echo "Jarvis is on the desktop and in the Start menu. Typing jarvis into Win + R starts it too."
+  remember
+  add_shortcut
 }
 
 no_shortcut() {
-  in_powershell << END
-@('Programs', 'Desktop' | ForEach-Object { Join-Path ([Environment]::GetFolderPath(\$_)) 'Jarvis.lnk' }) + [Environment]::ExpandEnvironmentVariables('$icon') | Where-Object { Test-Path \$_ } | Remove-Item
-if (Test-Path 'Registry::$typed_name') { Remove-Item 'Registry::$typed_name' }
-END
+  remove_shortcut
   echo "The shortcuts are gone."
 }
 
-# Starts Jarvis again after a failure, until the user closes it or it keeps failing.
+# What the starter does once it knows where Jarvis is.
 run() {
+  must_be_built
+  if [ "$has_window" = yes ]; then keep_running; else exec "$program"; fi
+}
+
+# Starts Jarvis again after a failure, until the user closes it or it keeps failing.
+keep_running() {
   exec 9> "$lock"
   flock -n 9 || exit 0
   # Without a terminal, programs installed for this user only, such as Claude Code, are not found by themselves.
