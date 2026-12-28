@@ -1,0 +1,7 @@
+:root { color-scheme: dark; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: transparent; }
+/* The middle of the orb is always the middle of the page, so it stays still while the rest opens to any side of it.
+   The shadow needs the room around it, because nothing can be drawn outside the part that is shown. */
+#jarvis { position: absolute; left: calc(50% - 42px); bottom: calc(50% - 42px); width: 392px; padding: 16px; box-sizing: border-box; --shadow: 0 4px 14px #00000073; }
+#jarvis[data-opens=left] { left: auto; right: calc(50% - 42px); }
+#jarvis[data-panel=below] { top: calc(50% - 42px); bottom: auto; }

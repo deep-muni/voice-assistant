@@ -1,0 +1,112 @@
+.jarvis {
+  --glass: linear-gradient(180deg, #171a21fa, #0c0e13fa);
+  --edge: #ffffff1f;
+  --raised: #ffffff14;
+  --ink: #f2f6fa;
+  --soft: #9ba7b6;
+  --signal: #5fe3f5;
+  --on-signal: #03252b;
+  display: flex;
+  flex-direction: column;
+  width: min(360px, 100%);
+  color: var(--ink);
+  font: 15px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.jarvis * { box-sizing: border-box; min-width: 0; }
+.jarvis [hidden] { display: none !important; }
+.jarvis svg { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.jarvis h2, .jarvis h3, .jarvis p, .jarvis ul, .jarvis ol, .jarvis blockquote { margin: 0; padding: 0; list-style: none; }
+
+.jarvis button { min-height: 44px; min-width: 44px; padding: 0 20px; border: 0; border-radius: 22px; font: inherit; font-weight: 600; color: var(--ink); background: var(--raised); cursor: pointer; transition: background .15s ease-out, transform .15s ease-out; }
+.jarvis button:not(.orb):hover { background: #ffffff26; }
+.jarvis button:active { transform: scale(.95); }
+.jarvis button.main { color: var(--on-signal); background: var(--signal); }
+.jarvis button.main:hover { background: #9af0fb; }
+.jarvis button.icon { display: grid; place-items: center; flex: none; width: 44px; padding: 0; }
+.jarvis :focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+
+.jarvis .bar::before, .jarvis .panel { background: var(--glass); border: 1px solid var(--edge); box-shadow: inset 0 1px 0 #ffffff14, var(--shadow, 0 18px 50px #0000008c); }
+.jarvis .dock { position: relative; flex: none; }
+.jarvis .bar { position: relative; display: flex; align-items: flex-end; gap: 6px; width: 100%; min-height: 52px; padding: 2px 6px 2px 2px; }
+/* Only the glass grows and shrinks. What is on it keeps its place and fades, so nothing is squeezed on the way. */
+.jarvis .bar::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 100%; border-radius: 26px; transition: width .34s cubic-bezier(.22, 1, .36, 1); }
+.jarvis .bar > * { position: relative; }
+.jarvis .bar > :not(.orb, .middle) { margin-block: 2px; }
+.jarvis .bar > :not(.orb) { transition: opacity .2s ease-out .1s, transform .34s cubic-bezier(.22, 1, .36, 1), background .15s ease-out; }
+.jarvis .panel { --from: 14px; --side: 26px; margin-bottom: 10px; max-height: min(600px, var(--room, 68vh)); overflow: auto; scrollbar-width: thin; scrollbar-color: #ffffff33 transparent; border-radius: 22px; transform-origin: var(--side) 100%; animation: rise .32s cubic-bezier(.22, 1, .36, 1) .06s both; }
+.jarvis .panel.leaving { animation: sink .16s ease-in both; }
+
+/* The orb stays where it is; everything else opens away from the nearest edges. */
+.jarvis[data-opens=left] .bar { flex-direction: row-reverse; padding: 2px 2px 2px 6px; }
+.jarvis[data-opens=left] .bar::before { inset: 0 0 0 auto; }
+.jarvis[data-opens=left] .panel { --side: calc(100% - 26px); }
+.jarvis[data-panel=below] { flex-direction: column-reverse; }
+.jarvis[data-panel=below] .bar { align-items: flex-start; }
+.jarvis[data-panel=below] .panel { --from: -14px; margin: 10px 0 0; transform-origin: var(--side) 0; }
+.jarvis[data-moving=true] .panel { display: none; }
+.jarvis[data-moving=true] .bar::before { transition: none; }
+.jarvis[data-moving=true] .orb { cursor: grabbing; }
+
+.jarvis .orb { touch-action: none; flex: none; width: 48px; height: 48px; padding: 0; border-radius: 50%; --orb: #8b95a4; --orb-deep: #23272f; background: radial-gradient(circle at 36% 30%, #fff, var(--orb) 24%, var(--orb-deep) 68%, transparent 70%); }
+.jarvis .orb:hover { transform: scale(1.06); }
+/* The light fills only the middle of the canvas, so the canvas is larger than the button. */
+.jarvis .orb canvas { display: block; width: 62px; height: 62px; margin: -7px; }
+.jarvis .orb:has(canvas) { background: none; }
+/* Without WebGL the orb is plain, with the same colours. */
+.jarvis:is([data-mode=listening], [data-mode=working], [data-mode=speaking], [data-mode=asking]) .orb:not(:has(canvas)) { animation: breathe 1.2s ease-in-out infinite alternate; }
+.jarvis[data-look=listening] .orb { --orb: #1fd873; --orb-deep: #04603a; }
+.jarvis[data-look=working] .orb { --orb: #ffd21f; --orb-deep: #8a5a00; }
+.jarvis[data-look=speaking] .orb { --orb: #2f9bff; --orb-deep: #0a2fd0; }
+.jarvis[data-look=asking] .orb { --orb: #b567ff; --orb-deep: #4a12c4; }
+.jarvis[data-look=problem] .orb { --orb: #ff3b4e; --orb-deep: #6a0714; }
+.jarvis .middle { flex: 1; align-self: center; }
+.jarvis .ask input { width: 100%; height: 44px; padding: 0 6px; border: 0; border-radius: 12px; font: inherit; font-size: 16px; color: inherit; background: none; caret-color: var(--signal); }
+.jarvis .ask input::placeholder { color: var(--soft); opacity: 1; }
+.jarvis .ask input:focus-visible { outline: none; }
+.jarvis .caption { padding: 5px 6px; animation: settle .28s ease-out; }
+.jarvis .label { display: block; font-size: 12px; line-height: 1.3; color: var(--soft); }
+.jarvis .text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 7; overflow: hidden; font-size: 15px; font-weight: 600; line-height: 1.35; }
+.jarvis[data-mode=working] .label { color: transparent; background: linear-gradient(90deg, var(--soft) 40%, #fff 50%, var(--soft) 60%) 100% 0 / 250% 100%; background-clip: text; animation: shimmer 1.8s linear infinite; }
+.jarvis[data-mode=problem] .label { color: #ff9aa9; }
+.jarvis .count { flex: none; padding: 0; font-variant-numeric: tabular-nums; }
+.jarvis .count[aria-expanded=true] { color: var(--on-signal); background: var(--signal); }
+
+.jarvis button.close { margin-left: -4px; color: var(--soft); background: none; }
+.jarvis button.close:hover { color: var(--ink); }
+
+.jarvis[data-compact=true] { pointer-events: none; }
+.jarvis[data-compact=true] .orb { pointer-events: auto; }
+.jarvis[data-compact=true] .bar::before { width: 52px; }
+.jarvis[data-compact=true] .bar > :not(.orb) { opacity: 0; transform: translateX(-10px); transition-duration: .1s, .34s, .15s; transition-delay: 0s; }
+.jarvis[data-compact=true][data-opens=left] .bar > :not(.orb) { transform: translateX(10px); }
+
+/* The number beside the orb is on the side with more room, which is where the bar opens. */
+.jarvis .badge { position: absolute; top: -8px; left: 36px; min-width: 24px; height: 24px; padding: 0 5px; border: 2px solid #0c0e13; border-radius: 12px; font-size: 12.5px; font-weight: 700; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; color: var(--on-signal); background: var(--signal); opacity: 0; transform: scale(.4); transition: opacity .12s ease-in, transform .12s ease-in; pointer-events: none; }
+.jarvis[data-opens=left] .badge { left: auto; right: 36px; }
+.jarvis[data-panel=below] .badge { top: auto; bottom: -8px; }
+.jarvis[data-compact=true] .badge { opacity: 1; transform: none; transition: opacity .2s ease-out .2s, transform .3s cubic-bezier(.22, 1, .36, 1) .2s; }
+
+.jarvis .approval { padding: 18px; }
+.jarvis .approval h2, .jarvis .work > h2 { font-size: 17px; font-weight: 600; line-height: 1.25; letter-spacing: -.01em; }
+.jarvis blockquote { margin: 14px 0; padding: 14px 16px; border-radius: 16px; background: var(--raised); overflow-wrap: anywhere; }
+.jarvis .hint { font-size: 13px; color: var(--soft); }
+.jarvis .choices { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+
+.jarvis .work { padding: 16px 6px 8px 18px; }
+.jarvis .work ul { margin-top: 6px; }
+.jarvis .work li { display: flex; align-items: center; gap: 4px; }
+.jarvis .work li > svg { color: var(--signal); }
+.jarvis button.what { flex: 1; min-width: 0; min-height: 52px; padding: 6px 8px; border-radius: 12px; text-align: left; background: none; }
+.jarvis button.what:hover { background: var(--raised); }
+.jarvis .what strong { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.jarvis .what span { font-size: 13px; font-weight: 400; color: var(--soft); font-variant-numeric: tabular-nums; }
+
+.jarvis .turning { transform-origin: 12px 12px; animation: turn 1.1s linear infinite; }
+@keyframes turn { to { transform: rotate(360deg); } }
+@keyframes breathe { to { transform: scale(.9); } }
+@keyframes shimmer { to { background-position: 0 0; } }
+@keyframes settle { from { opacity: 0; transform: translateY(5px); } }
+@keyframes rise { from { opacity: 0; transform: translateY(var(--from)) scale(.94); } }
+@keyframes sink { to { opacity: 0; transform: translateY(var(--from)) scale(.97); } }
+@media (prefers-reduced-motion: reduce) { .jarvis * { animation: none !important; transition: none !important; } .jarvis[data-mode=working] .label { color: var(--soft); background: none; } }

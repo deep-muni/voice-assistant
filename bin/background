@@ -1,0 +1,60 @@
+#!/bin/sh
+# Keeps Jarvis running without a terminal. Usage: bin/background on|off|start|status
+set -e
+root=$(dirname "$(dirname "$(readlink -f "$0")")")
+program=$root/build/jarvis/jarvis
+lock=${XDG_RUNTIME_DIR:-/tmp}/jarvis-background.lock
+startup='HKCU\Software\Microsoft\Windows\CurrentVersion\Run'
+# Part of WSL, made by Microsoft: it starts a program in WSL without showing a terminal.
+launcher='%ProgramFiles%\WSL\wslg.exe'
+most_failures=20
+pause=15
+steady=300
+
+is_running() { ! flock -n "$lock" true; }
+
+start() {
+  [ -x "$program" ] || { echo "Run bin/build first." >&2; exit 1; }
+  if is_running; then echo "Jarvis is already running."; return; fi
+  found=$(cd /mnt/c && cmd.exe /c "echo $launcher" 2> /dev/null | tr -d '\r')
+  # The launcher stays as long as Jarvis does.
+  (cd /mnt/c && setsid -f "$(wslpath "$found")" -d "$WSL_DISTRO_NAME" --cd '~' -- "$root/bin/background" run > /dev/null 2>&1 < /dev/null)
+  echo "Jarvis is starting. Its orb appears in a few seconds, where you left it."
+}
+
+on() {
+  reg.exe add "$startup" /v Jarvis /t REG_EXPAND_SZ /d "\"$launcher\" -d $WSL_DISTRO_NAME --cd ~ -- \"$root/bin/background\" run" /f > /dev/null
+  echo "Jarvis starts whenever you sign in to Windows."
+  start
+}
+
+off() {
+  reg.exe delete "$startup" /v Jarvis /f > /dev/null 2>&1 || true
+  echo "Jarvis no longer starts by itself. If it is running, close it in its window."
+}
+
+status() {
+  if reg.exe query "$startup" /v Jarvis > /dev/null 2>&1; then echo "Starts when you sign in: yes"; else echo "Starts when you sign in: no"; fi
+  if is_running; then echo "Running now: yes"; else echo "Running now: no"; fi
+}
+
+# Starts Jarvis again after a failure, until the user closes it or it keeps failing.
+run() {
+  exec 9> "$lock"
+  flock -n 9 || exit 0
+  # Without a terminal, programs installed for this user only, such as Claude Code, are not found by themselves.
+  PATH=$HOME/.local/bin:$PATH
+  failures=0
+  while [ "$failures" -lt "$most_failures" ]; do
+    started=$(date +%s)
+    if "$program" -voice > /dev/null 2>&1 9>&-; then exit 0; fi
+    if [ $(($(date +%s) - started)) -gt "$steady" ]; then failures=0; fi
+    failures=$((failures + 1))
+    sleep "$pause"
+  done
+}
+
+case "$1" in
+  on | off | start | status | run) "$1" ;;
+  *) echo "Usage: bin/background on|off|start|status" >&2; exit 1 ;;
+esac

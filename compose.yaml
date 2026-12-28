@@ -1,0 +1,13 @@
+# The AI model that runs on this computer. Only this computer can reach it.
+name: jarvis
+services:
+  models:
+    image: ollama/ollama:0.40.26
+    ports: ["127.0.0.1:11434:11434"]
+    volumes: ["models:/root/.ollama"]
+    environment:
+      # Loading a model takes a while, so it stays ready between requests.
+      OLLAMA_KEEP_ALIVE: 12h
+    restart: unless-stopped
+volumes:
+  models:

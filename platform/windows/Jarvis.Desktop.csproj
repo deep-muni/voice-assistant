@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Runs on any .NET from 8 up, so it uses whichever Windows already has. No exe is made: "dotnet jarvis-desktop.dll" starts it. -->
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <RollForward>LatestMajor</RollForward>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <UseAppHost>false</UseAppHost>
+    <LangVersion>latest</LangVersion>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>jarvis-desktop</AssemblyName>
+    <RootNamespace>Jarvis.Desktop</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <MSBuildTreatWarningsAsErrors>true</MSBuildTreatWarningsAsErrors>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- .NET 8 itself needs Windows 10, so the warnings about Windows 7 do not apply. -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <DebugType>none</DebugType>
+    <CopyDocumentationFilesFromPackages>false</CopyDocumentationFilesFromPackages>
+    <AllowedReferenceRelatedFileExtensions>none</AllowedReferenceRelatedFileExtensions>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../windows.core/Jarvis.Desktop.Core.csproj" />
+    <!-- Only the core of WebView2: the rest is for WPF and Windows Forms, which the plain .NET runtime does not have. -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" GeneratePathProperty="true" ExcludeAssets="build;buildTransitive;compile;runtime" />
+    <Reference Include="$(PkgMicrosoft_Web_WebView2)/lib_manual/netcoreapp3.0/Microsoft.Web.WebView2.Core.dll" />
+    <!-- Microsoft's generator for the Windows interfaces named in NativeMethods.txt. It is only used while building. -->
+    <PackageReference Include="Microsoft.Windows.CsWin32" Version="0.3.382" PrivateAssets="all" />
+    <InternalsVisibleTo Include="Jarvis.Desktop.Tests" />
+    <EmbeddedResource Include="../../ui/*.html;../../ui/*.css;../../ui/*.js" Exclude="../../ui/preview.html;../../ui/*.test.js" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

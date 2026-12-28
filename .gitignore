@@ -1,10 +1,9 @@
 .venv/
 __pycache__/
-.ruff_cache/
-.mypy_cache/
-.coverage
 /models/
 /reviews/
 /docs/
 /PLAN.md
 /config.local.toml
+/jarvis.local.toml
+/build/

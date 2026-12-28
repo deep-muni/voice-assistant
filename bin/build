@@ -1,0 +1,17 @@
+#!/bin/sh
+# Builds Jarvis into build/jarvis. Needs Go, a C compiler and the .NET SDK (10 or newer).
+set -e
+cd "$(dirname "$(dirname "$(readlink -f "$0")")")"
+command -v dotnet > /dev/null || { echo "The .NET SDK is missing. On Ubuntu: sudo apt install dotnet-sdk-10.0" >&2; exit 1; }
+mkdir -p build/jarvis/lib
+# The speech libraries travel with Jarvis, in lib beside the program.
+go build -trimpath -ldflags '-extldflags "-Wl,-rpath,$ORIGIN/lib"' -o build/jarvis/ ./cmd/jarvis &
+go_build=$!
+dotnet publish platform/windows -c Release -p:RestoreLockedMode=true --artifacts-path build/dotnet -o build/jarvis/desktop --nologo -v quiet
+wait $go_build
+speech=$(go list -m -f '{{.Dir}}' github.com/k2-fsa/sherpa-onnx-go-linux)
+install -m 644 "$speech/lib/$(uname -m)-unknown-linux-gnu/"*.so build/jarvis/lib/
+ln -sfn ../../models build/jarvis/models
+ln -sfn ../../platform/online-voice build/jarvis/online-voice
+cp jarvis.toml build/jarvis/
+if [ -f jarvis.local.toml ]; then install -m 600 jarvis.local.toml build/jarvis/; fi
