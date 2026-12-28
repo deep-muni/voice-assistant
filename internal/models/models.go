@@ -1,0 +1,84 @@
+// Package models connects Jarvis to AI models. Which ones, and which is tried first, is a matter of settings.
+package models
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+)
+
+// Model is all Jarvis needs from an AI model, whether it is installed here or online.
+type Model interface {
+	Ask(ctx context.Context, question Question) (Answer, error)
+}
+
+type Question struct {
+	Instructions string
+	Conversation []Message
+	Tools        []Tool
+}
+
+type Speaker string
+
+const (
+	User      Speaker = "user"
+	Assistant Speaker = "assistant"
+	// Computer reports how a call the model asked for went.
+	Computer Speaker = "tool"
+)
+
+type Message struct {
+	From Speaker
+	Text string
+	// Calls are what the assistant asked for in this message.
+	Calls []Call
+	// CallID says which call the computer is reporting on.
+	CallID string
+}
+
+// Tool is something the model may ask Jarvis to do. Parameters is a JSON schema.
+type Tool struct {
+	Name        string
+	Description string
+	Parameters  map[string]any
+}
+
+// Answer holds words, tool calls, or both.
+type Answer struct {
+	Text  string
+	Calls []Call
+}
+
+type Call struct {
+	ID        string
+	Tool      string
+	Arguments json.RawMessage
+}
+
+// ErrNoModel means the settings name no model for this work, or none of them answered.
+var ErrNoModel = errors.New("no AI model answered")
+
+// Named pairs a model with its name in the settings.
+type Named struct {
+	Name  string
+	Model Model
+}
+
+// InOrder asks each model in turn until one answers.
+type InOrder []Named
+
+func (m InOrder) Ask(ctx context.Context, question Question) (Answer, error) {
+	for _, candidate := range m {
+		answer, err := candidate.Model.Ask(ctx, question)
+		if err == nil {
+			return answer, nil
+		}
+		if ctx.Err() != nil {
+			return Answer{}, ctx.Err()
+		}
+		slog.Warn("model did not answer", "model", candidate.Name, "error", err)
+	}
+	return Answer{}, fmt.Errorf("%d tried: %w", len(m), ErrNoModel)
+}

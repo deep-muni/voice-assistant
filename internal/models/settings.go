@@ -1,0 +1,76 @@
+package models
+
+import (
+	"fmt"
+	"os"
+	"time"
+)
+
+const (
+	usualWait         = 60 * time.Second
+	usualAnswerTokens = 300
+)
+
+// Setting describes one model in the settings file.
+type Setting struct {
+	Type            string `toml:"type"`
+	Address         string `toml:"address"`
+	Model           string `toml:"model"`
+	KeyVariable     string `toml:"key_variable"`
+	TimeoutSeconds  int    `toml:"timeout_seconds"`
+	MaxAnswerTokens int    `toml:"max_answer_tokens"`
+}
+
+// To support another kind of connection, write a Model for it and add it here.
+var connections = map[string]func(Setting) Model{
+	"openai": func(setting Setting) Model { return newOpenAIStyle(setting) },
+}
+
+// Choose returns the named models in the order given.
+func Choose(settings map[string]Setting, names []string) (InOrder, error) {
+	chosen := make(InOrder, 0, len(names))
+	for _, name := range names {
+		model, err := connect(settings, name)
+		if err != nil {
+			return nil, err
+		}
+		chosen = append(chosen, Named{Name: name, Model: model})
+	}
+	return chosen, nil
+}
+
+func connect(settings map[string]Setting, name string) (Model, error) {
+	setting, exists := settings[name]
+	if !exists {
+		return nil, fmt.Errorf("the settings use a model called %q but have no [models.%s]", name, name)
+	}
+	build, known := connections[setting.Type]
+	if !known {
+		return nil, fmt.Errorf("[models.%s] has type %q, which Jarvis does not know", name, setting.Type)
+	}
+	if setting.Address == "" || setting.Model == "" {
+		return nil, fmt.Errorf("[models.%s] needs an address and a model", name)
+	}
+	return build(setting), nil
+}
+
+func (s Setting) wait() time.Duration {
+	if s.TimeoutSeconds > 0 {
+		return time.Duration(s.TimeoutSeconds) * time.Second
+	}
+	return usualWait
+}
+
+func (s Setting) answerTokens() int {
+	if s.MaxAnswerTokens > 0 {
+		return s.MaxAnswerTokens
+	}
+	return usualAnswerTokens
+}
+
+func (s Setting) key() string {
+	if s.KeyVariable == "" {
+		return ""
+	}
+	return os.Getenv(s.KeyVariable)
+}
