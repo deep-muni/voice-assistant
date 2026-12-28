@@ -93,7 +93,7 @@ func (s *session) carryOut(ctx context.Context, request string, isWritten bool) 
 	}
 	s.log(request, reply, time.Since(asked))
 	fmt.Printf("You: %s\nJarvis: %s\n", request, reply.Text)
-	return voice.Reply{Text: reply.Text, Unclear: reply.Unclear, Asks: reply.Asks != nil}
+	return voice.Reply{Text: reply.Text, Unclear: reply.Unclear, Asks: reply.Asks != nil, Rests: reply.Rests}
 }
 
 // ask shows a question with its buttons until it is answered or too old.
@@ -189,6 +189,8 @@ func (s *session) obey(ctx context.Context, press screen.Press) {
 		}
 	case "toggleList":
 		s.board.ToggleList()
+	case "closeList":
+		s.board.CloseList()
 	default:
 		slog.Warn("the window sent an unknown press", "did", press.Did)
 	}

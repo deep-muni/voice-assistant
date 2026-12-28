@@ -132,7 +132,7 @@ func (b *Background) Glance(context.Context) string {
 	for i, each := range all {
 		seen[i] = b.describe(each)
 	}
-	return "Your jobs in the background, which are not windows: " + strings.Join(seen, " ")
+	return "Your jobs in the background, which are not windows. You tell the user by yourself when one ends or needs them, so they never have to ask: " + strings.Join(seen, " ")
 }
 
 func (b *Background) describe(each *kept) string {
@@ -162,10 +162,14 @@ func (b *Background) find(id string) (found *kept, isOver bool) {
 
 // keep follows a job until outcomes closes. Its title is what the job does.
 func (b *Background) keep(title string, job Job, outcomes <-chan Outcome) (id string) {
+	return b.keepSince(time.Now(), title, job, outcomes)
+}
+
+func (b *Background) keepSince(since time.Time, title string, job Job, outcomes <-chan Outcome) (id string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.lastID++
-	added := &kept{Running: Running{ID: fmt.Sprintf("job%d", b.lastID), Title: title, Since: time.Now()}, job: job}
+	added := &kept{Running: Running{ID: fmt.Sprintf("job%d", b.lastID), Title: title, Since: since}, job: job}
 	b.kept = append(b.kept, added)
 	b.update()
 	go b.follow(added, outcomes)

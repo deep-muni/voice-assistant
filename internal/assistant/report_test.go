@@ -41,3 +41,13 @@ func TestTheUserIsToldWhenABackgroundJobWaitsForThem(t *testing.T) {
 		t.Errorf("said %q", said)
 	}
 }
+
+func TestTheModelCanSendJarvisToStandBy(t *testing.T) {
+	model := asksFor(call("stand_by", `{}`))
+	if reply := New(&screen{}, model, quarterPastNine, "sir").Answer(t.Context(), "In the meantime, you can stand by and let me know once the review is completed."); !reply.Rests {
+		t.Errorf("got %+v", reply)
+	}
+	if reply := New(&screen{}, says("Certainly."), quarterPastNine, "sir").Answer(t.Context(), "Tell me a joke"); reply.Rests {
+		t.Error("it went to rest by itself")
+	}
+}

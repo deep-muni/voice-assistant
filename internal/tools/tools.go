@@ -26,6 +26,8 @@ type Result struct {
 	Passing bool
 	// Failed means that nothing came of it, so trying the same again can make sense.
 	Failed bool
+	// Rests means that the user wants to be left alone until they call.
+	Rests bool
 	// Picture is a PNG that belongs to the text, if there is one.
 	Picture []byte
 }

@@ -45,6 +45,8 @@ type Reply struct {
 	Unclear bool
 	// Asks means that the text is a question that waits for a yes or a no.
 	Asks bool
+	// Rests means that the user wants to be left alone until they call.
+	Rests bool
 }
 
 type Conversation struct {
@@ -260,6 +262,8 @@ func (c *Conversation) respond(ctx context.Context, sentence string, sound <-cha
 	case turn.Err() != nil:
 	case reply.Asks:
 		c.waitForAnswer()
+	case reply.Rests:
+		c.Quiet()
 	default:
 		c.stayAwake(request == "")
 	}

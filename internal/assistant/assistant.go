@@ -54,7 +54,7 @@ type question struct {
 
 // New takes how to address the user, such as "sir", or nothing.
 func New(desktop Doer, model models.Model, now func() time.Time, callsYou string) *Assistant {
-	return &Assistant{desktop: desktop, boxes: []tools.Box{desktopBox{desktop}}, model: model, now: now, callsYou: callsYou, manner: &manner{callsYou: callsYou}}
+	return &Assistant{desktop: desktop, boxes: []tools.Box{desktopBox{desktop}, restBox{}}, model: model, now: now, callsYou: callsYou, manner: &manner{callsYou: callsYou}}
 }
 
 // Learn gives Jarvis more tools, and notes about the user's world that a model should know.
@@ -71,6 +71,8 @@ type Reply struct {
 	Unclear bool
 	// Asks is set when Jarvis first needs a yes or a no.
 	Asks *tools.NeedsYes
+	// Rests means that the user wants to be left alone until they call.
+	Rests bool
 }
 
 // Answer handles one request.
@@ -252,7 +254,9 @@ func (a *Assistant) takeSteps(ctx context.Context, s *steps, agreed string) Repl
 			continue
 		}
 		if len(answer.Calls) == 0 || s.include(answer.Calls[0]) {
-			return a.conclude(s, answer.Text)
+			reply := a.conclude(s, answer.Text)
+			reply.Rests = s.rests
+			return reply
 		}
 		s.ask(answer)
 	}
@@ -338,6 +342,8 @@ type steps struct {
 	hasFailed bool
 	// isReworded means that the model was already asked to say its answer in another way.
 	isReworded bool
+	// rests means that the user wants to be left alone afterwards.
+	rests bool
 }
 
 func (s *steps) ask(answer models.Answer) {
@@ -353,6 +359,7 @@ func (s *steps) add(call models.Call, result tools.Result) {
 	}
 	s.isLooking, s.hasFailed = result.Passing || result.Picture != nil, result.Failed
 	s.hasSeen = s.hasSeen || s.isLooking
+	s.rests = s.rests || result.Rests
 	if result.Picture != nil {
 		s.forgetPictures()
 	}

@@ -79,6 +79,7 @@ const jarvis = mount(document.getElementById('jarvis'), {
   close: () => choose('Only the orb'),
   stop: () => change({ mode: 'done', text: 'Stopped.' }),
   toggleList: () => change({ listOpen: !now.listOpen }),
+  closeList: () => change({ listOpen: false }),
   open: () => {},
   cancel: (id) => change({ work: now.work.filter((item) => item.id !== id) }),
   answer: (id, yes) => change({

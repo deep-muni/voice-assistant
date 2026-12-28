@@ -97,6 +97,19 @@ func TestTheWorkListOpensAndCloses(t *testing.T) {
 	}
 }
 
+func TestTheWorkListClosesWhenTheUserTurnsToSomethingElse(t *testing.T) {
+	var shown State
+	board := NewBoard(func(state State) { shown = state })
+	board.Running(openingNotepad)
+	board.ToggleList()
+	if board.CloseList(); shown.ListOpen {
+		t.Error("the list stayed open")
+	}
+	if board.CloseList(); shown.ListOpen {
+		t.Error("closing it twice opened it")
+	}
+}
+
 func TestTheWorkListClosesWhenNothingIsLeft(t *testing.T) {
 	var shown State
 	board := NewBoard(func(state State) { shown = state })

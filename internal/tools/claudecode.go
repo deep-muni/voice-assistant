@@ -21,7 +21,9 @@ import (
 )
 
 const (
-	claudeProgram  = "claude"
+	claudeProgram = "claude"
+	// ownSessions begin with this, so that they are found again after Jarvis was restarted.
+	ownSessions    = "Jarvis: "
 	claudePatience = 40 * time.Second
 	claudeLookWait = 20 * time.Second
 	betweenLooks   = 5 * time.Second
@@ -101,6 +103,21 @@ func (c *ClaudeCode) Use(ctx context.Context, call models.Call, agreed string) (
 	return Result{Text: "Claude Code works on it in the background as " + job + ". The user is told by itself when it ends or needs them, and can open it from the list beside the orb.", ForModel: true}, nil
 }
 
+// Resume goes on following the sessions that Jarvis started before it was closed.
+func (c *ClaudeCode) Resume(ctx context.Context) {
+	all, err := claudeSessions(ctx)
+	if err != nil {
+		slog.Info("Claude Code has no sessions to follow", "reason", err)
+		return
+	}
+	for _, each := range all {
+		if title, isOwn := strings.CutPrefix(each.Name, ownSessions); isOwn && !each.isOver() {
+			session := &claudeSession{id: each.ID, home: c.home}
+			c.background.keepSince(time.UnixMilli(each.StartedAt), title, session, session.outcomes(c.wait))
+		}
+	}
+}
+
 func notStarted(why string) Result {
 	return Result{Text: "Nothing was started: " + why + ".", ForModel: true, Failed: true}
 }
@@ -129,7 +146,7 @@ func (c *ClaudeCode) folders() map[string]string {
 }
 
 func begin(ctx context.Context, folder, title, task string) (id string, err error) {
-	command := exec.Command(claudeProgram, "--background", "--name", title, "--", task)
+	command := exec.Command(claudeProgram, "--background", "--name", ownSessions+title, "--", task)
 	command.Dir = folder
 	started, err := start(command)
 	if err != nil {
@@ -155,9 +172,15 @@ type claudeSession struct{ id, home string }
 
 type claudeState struct {
 	ID        string `json:"id"`
+	Name      string `json:"name"`
+	StartedAt int64  `json:"startedAt"`
 	SessionID string `json:"sessionId"`
 	Status    string `json:"status"`
 	State     string `json:"state"`
+}
+
+func (s claudeState) isOver() bool {
+	return slices.Contains([]string{"done", "stopped", "failed", ""}, s.State)
 }
 
 func (s claudeState) waits() bool { return s.Status == "waiting" || s.State == "blocked" }
@@ -183,16 +206,21 @@ func (s *claudeSession) SoFar() string {
 	return s.lastWords(state.SessionID)
 }
 
-// look returns an empty state when the session is gone.
-func (s *claudeSession) look() (claudeState, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), claudeLookWait)
+func claudeSessions(ctx context.Context) ([]claudeState, error) {
+	ctx, cancel := context.WithTimeout(ctx, claudeLookWait)
 	defer cancel()
 	content, err := exec.CommandContext(ctx, claudeProgram, "agents", "--json", "--all").Output()
 	if err != nil {
-		return claudeState{}, err
+		return nil, err
 	}
 	var all []claudeState
-	if err := json.Unmarshal(content, &all); err != nil {
+	return all, json.Unmarshal(content, &all)
+}
+
+// look returns an empty state when the session is gone.
+func (s *claudeSession) look() (claudeState, error) {
+	all, err := claudeSessions(context.Background())
+	if err != nil {
 		return claudeState{}, err
 	}
 	for _, each := range all {
@@ -220,8 +248,7 @@ func (s *claudeSession) outcomes(wait time.Duration) <-chan Outcome {
 				continue
 			}
 			failed = 0
-			switch state.State {
-			case "done", "stopped", "failed", "":
+			if state.isOver() {
 				outcomes <- Outcome{Said: strings.TrimSpace(fmt.Sprintf("State: %s\n%s", state.State, s.lastWords(state.SessionID)))}
 				return
 			}

@@ -52,7 +52,7 @@ function iconButton(testId, name, icon, onclick) {
  * Puts Jarvis into `root` and returns { show(state), hear(level from 0 to 1), place({ right, up, room }) }. Place says
  * to which side of the orb the bar opens, whether the list opens above it, and how much room there is. A state is
  * { mode, text, step, paused, listOpen, work: [{ id, title, detail, status, ask }] }.
- * `does` is told what the user chose: ask, listen, stop, answer, open, cancel, toggleList, close. It is also told when Jarvis
+ * `does` is told what the user chose: ask, listen, stop, answer, open, cancel, toggleList, closeList, close. It is also told when Jarvis
  * becomes only the orb and when it opens up again: compact(true or false). To move the orb: drag('grab', 'drag' or 'drop',
  * event) and nudge(right, down).
  */
@@ -98,9 +98,20 @@ export function mount(root, does) {
   }
 
   root.addEventListener('pointerenter', () => { clearTimeout(leaving); near = true; fit() })
-  root.addEventListener('pointerleave', () => { leaving = setTimeout(() => { near = false; fit() }, staysWideAfterLeaving) })
+  root.addEventListener('pointerleave', () => { leaving = setTimeout(leave, staysWideAfterLeaving) })
+  root.addEventListener('keydown', (event) => { if (event.key === 'Escape') leave() })
+  window.addEventListener('blur', () => { if (!near) leave() })
   root.addEventListener('focusin', () => fit())
   root.addEventListener('focusout', () => setTimeout(fit))
+
+  // Whoever turns to something else wants the room back. Only a question, or words that are being typed, stay.
+  function leave() {
+    near = false
+    if (moving) return
+    if (!field.value) document.activeElement?.blur()
+    if (current.listOpen) does.closeList()
+    fit()
+  }
 
   // An emptied panel keeps its content while it fades, but nothing in it can be pressed any more.
   function fill(content) {

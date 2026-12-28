@@ -35,6 +35,7 @@ const jarvis = mount(root, {
   open: (id) => tell('open', { id }),
   cancel: (id) => tell('cancel', { id }),
   toggleList: () => tell('toggleList'),
+  closeList: () => tell('closeList'),
   close: () => tell('close'),
   drag: (stage) => { moving = stage !== 'drop'; tell(stage) },
   nudge: (right, down) => tell('nudge', { right, down }),

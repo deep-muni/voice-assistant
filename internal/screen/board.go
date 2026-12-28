@@ -89,6 +89,9 @@ func (b *Board) all() []work.Item {
 
 func (b *Board) ToggleList() { b.change(func() { b.listOpen = !b.listOpen && len(b.running) > 0 }) }
 
+// CloseList is for when the user turns to something else.
+func (b *Board) CloseList() { b.change(func() { b.listOpen = false }) }
+
 // Prepares shows that an answer is about to be said.
 func (b *Board) Prepares() {
 	b.change(func() { b.isPreparing, b.tellsFailure = true, b.hasFailed() })

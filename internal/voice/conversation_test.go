@@ -18,7 +18,9 @@ type room struct {
 	// couldNot makes every request fail.
 	couldNot bool
 	// asks makes the answer to "Delete it." a question.
-	asks     string
+	asks string
+	// rests makes the answer to a request the last one until its name is called.
+	rests    string
 	speaking bool
 
 	forgot  int
@@ -64,7 +66,7 @@ func (r *room) conversation() *Conversation {
 			if r.while != nil {
 				r.while()
 			}
-			return Reply{Text: "Done.", Unclear: r.couldNot, Asks: r.asks != "" && request == r.asks}
+			return Reply{Text: "Done.", Unclear: r.couldNot, Asks: r.asks != "" && request == r.asks, Rests: r.rests != "" && request == r.rests}
 		},
 	}
 }
@@ -113,6 +115,12 @@ func TestAfterAQuietWhileTheNameIsNeededAgain(t *testing.T) {
 	r := &room{sentences: []string{"Jarvis, open notepad.", "Put it on the left."}}
 	r.speak(t, 0, 21*time.Second)
 	expectAsked(t, r, "open notepad.")
+}
+
+func TestAfterAWishToBeLeftAloneTheNameIsNeededAgain(t *testing.T) {
+	r := &room{rests: "wait until it is done.", sentences: []string{"Jarvis, wait until it is done.", "Put it on the left.", "Jarvis, mute."}}
+	r.speak(t)
+	expectAsked(t, r, "wait until it is done.", "mute.")
 }
 
 func TestASentenceBegunInTimeMayTakeLonger(t *testing.T) {

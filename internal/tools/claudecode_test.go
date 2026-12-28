@@ -109,7 +109,7 @@ func TestClaudeCodeWorksOnlyAfterAYesAndOnlyInTrustedProjects(t *testing.T) {
 		}
 	}
 	claude.begins(t)
-	if asked := claude.asked(t); asked != claude.folder+": --background --name review pull request 12 -- /review 12"+staysPrivate+"\n" {
+	if asked := claude.asked(t); asked != claude.folder+": --background --name Jarvis: review pull request 12 -- /review 12"+staysPrivate+"\n" {
 		t.Errorf("asked %q", asked)
 	}
 }
@@ -155,5 +155,19 @@ func TestTheModelLearnsWhyClaudeCodeDidNotStart(t *testing.T) {
 	result, err := agree(t, claude.ClaudeCode, call(t, "start_claude_code", review))
 	if err != nil || !result.Failed || !strings.Contains(result.Text, "Please sign in.") {
 		t.Errorf("got %+v, %v", result, err)
+	}
+}
+
+func TestSessionsGoOnBeingFollowedAfterARestart(t *testing.T) {
+	claude := installClaudeCode(t)
+	claude.says(t, `[{"id":"11111111","name":"Jarvis: old one","state":"done"},{"id":"22222222","name":"work of the user","status":"busy","state":"working"},`+
+		`{"id":"12ab34cd","name":"Jarvis: review pull request 12","startedAt":1798455285013,"sessionId":"12ab34cd-1","status":"busy","state":"working"}]`)
+	claude.Resume(t.Context())
+	if now := next(t, claude.running); len(now) != 1 || now[0].Title != "review pull request 12" || now[0].Since.UnixMilli() != 1798455285013 {
+		t.Fatalf("shows %+v", now)
+	}
+	claude.says(t, session("idle", "done"))
+	if news := next(t, claude.news); !strings.Contains(news.Said, "It has one bug.") {
+		t.Errorf("told %+v", news)
 	}
 }
