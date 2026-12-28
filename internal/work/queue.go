@@ -15,6 +15,8 @@ type Status string
 const (
 	Next  Status = "next"
 	Doing Status = "doing"
+	// NeedsYou waits for a yes or a no.
+	NeedsYou Status = "needs-you"
 
 	clock = "3:04 PM"
 )
@@ -27,7 +29,18 @@ type Item struct {
 	Status Status `json:"status"`
 	Title  string `json:"title"`
 	Detail string `json:"detail"`
+	Ask    *Ask   `json:"ask,omitempty"`
 }
+
+// Ask is a question to the user. Exactly is what will happen after a yes, and Yes is the text of that button.
+type Ask struct {
+	Question string `json:"question"`
+	Exactly  string `json:"exactly"`
+	Yes      string `json:"yes"`
+}
+
+// Since describes when work began.
+func Since(start time.Time) string { return "Since " + start.Format(clock) }
 
 type Queue struct {
 	changed func([]Item)
@@ -117,7 +130,7 @@ func (q *Queue) items() []Item {
 	for _, each := range q.jobs {
 		item := Item{ID: each.id, Status: Next, Title: each.title, Detail: "Waiting for its turn"}
 		if !each.startedAt.IsZero() {
-			item.Status, item.Detail = Doing, "Since "+each.startedAt.Format(clock)
+			item.Status, item.Detail = Doing, Since(each.startedAt)
 		}
 		items = append(items, item)
 	}

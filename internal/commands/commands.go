@@ -2,6 +2,7 @@
 package commands
 
 import (
+	"cmp"
 	"regexp"
 	"strings"
 )
@@ -12,6 +13,8 @@ const (
 	OpenApp       Kind = "open app"
 	SwitchTo      Kind = "switch to window"
 	SearchWeb     Kind = "search the web"
+	OpenPage      Kind = "open page"
+	Close         Kind = "close window"
 	Arrange       Kind = "arrange window"
 	SwitchDesktop Kind = "switch desktop"
 	ChangeVolume  Kind = "change volume"
@@ -29,6 +32,8 @@ type Command struct {
 	Kind   Kind
 	Target string
 	Value  string
+	// Agreed is the question the user said yes to, if there was one.
+	Agreed string
 }
 
 const (
@@ -38,6 +43,7 @@ const (
 	// usualSearch is the website that is searched when the user names none.
 	usualSearch = "google"
 	videoSearch = "youtube"
+	level       = `(\d{1,3}|half|full|maximum|max|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?: ?%| percent)?`
 	searchable  = `(google|youtube|wikipedia|maps|github|amazon)`
 )
 
@@ -54,6 +60,11 @@ var (
 	severalAsks = regexp.MustCompile(`\b(?:and|then|but|if|when|after|before)\b`)
 )
 
+var namedLevels = map[string]string{
+	"half": "50", "full": "100", "maximum": "100", "max": "100",
+	"twenty": "20", "thirty": "30", "forty": "40", "fifty": "50", "sixty": "60", "seventy": "70", "eighty": "80", "ninety": "90",
+}
+
 type rule struct {
 	wording *regexp.Regexp
 	build   func(words []string) Command
@@ -65,6 +76,9 @@ var rules = []rule{
 	{regexp.MustCompile(`^(?:what(?:'s| is) open|which (?:windows|apps) are open|what (?:windows|apps) are open|list (?:the |my )?(?:open )?windows)$`), always(Command{Kind: ListWindows})},
 	{regexp.MustCompile(`^(?:unmute|unmute (?:the )?(?:sound|volume|speakers)|sound on|turn (?:the )?sound (?:back )?on)$`), always(Command{Kind: ChangeVolume, Value: "unmute"})},
 	{regexp.MustCompile(`^(?:mute|mute (?:the )?(?:sound|volume|speakers)|sound off|turn (?:the )?sound off)$`), always(Command{Kind: ChangeVolume, Value: "mute"})},
+	{regexp.MustCompile(`^(?:(?:set|make|put|turn|change|bring) )?(?:the )?(?:volume|sound) (?:up |down )?(?:(?:to|at) )?(?:the )?` + level + `$`), func(words []string) Command {
+		return Command{Kind: ChangeVolume, Value: cmp.Or(namedLevels[words[1]], words[1])}
+	}},
 	{regexp.MustCompile(`^(?:volume up|louder|turn it up|(?:turn|raise) (?:up )?(?:the )?(?:volume|sound)(?: up)?|increase (?:the )?volume)$`), always(Command{Kind: ChangeVolume, Value: "up"})},
 	{regexp.MustCompile(`^(?:volume down|quieter|turn it down|(?:turn|lower) (?:down )?(?:the )?(?:volume|sound)(?: down)?|decrease (?:the )?volume)$`), always(Command{Kind: ChangeVolume, Value: "down"})},
 	{regexp.MustCompile(`^(?:(?:go|switch|move) to )?(?:the )?(next|previous|last) (?:desktop|workspace)$`), func(words []string) Command {
@@ -89,6 +103,7 @@ var rules = []rule{
 	{regexp.MustCompile(`^(?:what(?:'s| is|) |how(?:'s| is) |tell me |show me )?(?:the )?((?:current )?(?:weather|temperature|forecast|news)\b.*)$`), search(usualSearch)},
 	{regexp.MustCompile(`^play (.+)$`), search(videoSearch)},
 	{regexp.MustCompile(`^(?:switch to|go to|focus on|focus|bring up|show me|show) (.+)$`), target(SwitchTo)},
+	{regexp.MustCompile(`^(?:close|quit|exit) (.+)$`), target(Close)},
 	{regexp.MustCompile(`^(?:open up|open|launch|start|run) (.+)$`), target(OpenApp)},
 }
 
@@ -132,7 +147,7 @@ func understandOne(sentence, it string) (Command, bool) {
 			if name == ThisWindow {
 				name = it
 			}
-			if !clear || (name == ThisWindow && command.Kind != Arrange) {
+			if !clear || (name == ThisWindow && command.Kind != Arrange && command.Kind != Close) {
 				return Command{}, false
 			}
 			command.Target = name
@@ -169,7 +184,7 @@ func targetName(text string) (string, bool) {
 }
 
 func needsTarget(kind Kind) bool {
-	return kind == OpenApp || kind == SwitchTo || kind == Arrange
+	return kind == OpenApp || kind == SwitchTo || kind == Arrange || kind == Close
 }
 
 func always(command Command) func([]string) Command {
@@ -182,4 +197,9 @@ func search(site string) func([]string) Command {
 
 func target(kind Kind) func([]string) Command {
 	return func(words []string) Command { return Command{Kind: kind, Target: words[1]} }
+}
+
+// OnlyTells means that the command answers something and changes nothing.
+func (kind Kind) OnlyTells() bool {
+	return kind == TellTime || kind == TellDate || kind == ListWindows
 }

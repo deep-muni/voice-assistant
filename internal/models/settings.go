@@ -23,6 +23,8 @@ type Setting struct {
 	Reasoning string `toml:"reasoning"`
 	// Temperature is how freely the model words and chooses things. The service decides when it is not set.
 	Temperature *float64 `toml:"temperature"`
+	// OnlySimpleTools keeps a small model away from tools it would get wrong.
+	OnlySimpleTools bool `toml:"only_simple_tools"`
 }
 
 // To support another kind of connection, write a Model for it and add it here.

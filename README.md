@@ -89,9 +89,13 @@ It usually replies in 2 to 3 seconds, and the first time later. It is a small mo
 `docker compose down` stops it, and `docker compose down --volumes` also deletes the model. `jarvis.toml` sets which model is used, and can name others, also online ones.
 
 - **The window** shows what Jarvis hears and does. When idle it is only the orb; point at it to type. The orb shows what it is doing: blue while it listens, violet while it thinks, green while it speaks. Drag the orb to any place on any screen, and it stays there; the arrow keys move it too. Press the orb to talk without its name, Stop to end what it is doing, and the number, which appears only while there is work, for the list of what is being done and what waits. It needs Microsoft's WebView2, which comes with Windows 11.
-- **Talking**: say “Jarvis” and what you want. After an answer you have a few seconds to go on without the name; otherwise it reacts to nothing but its name. Talk over it to interrupt it, and say “stop”, “thank you” or “stand by” to end the conversation. `calls_you` in `jarvis.toml` sets how it addresses you.
+- **Talking**: say “Jarvis” and what you want. After an answer you have a few seconds to go on without the name; otherwise it reacts to nothing but its name. Talk over it to interrupt it, and say “stop”, “bye bye” or “stand by” to end the conversation. `calls_you` in `jarvis.toml` sets how it addresses you.
 - **In the background**: `bin/background on` starts Jarvis whenever you sign in to Windows, without a terminal, and again if it fails. The ✕ in the window closes it until you next sign in. `bin/background start` opens it again, `off` stops it from starting by itself, `status` tells how it stands. It never listens without its window.
 - **Privacy**: hearing runs on this computer. What Jarvis says is sent to Microsoft to be read aloud; empty `online` in `jarvis.toml` to use the voice on this computer instead. Speech that is not meant for Jarvis is not shown or kept, and it does not listen while another app uses the microphone. Requests go to an AI model only when their wording is not enough, and only to the one in your settings.
+- **Azure, commands and more**: Jarvis uses the Azure CLI (sign in once with `az login`), which also reaches Azure DevOps, runs commands and scripts in your shell, and uses MCP servers. `[tools]` and `[mcp.…]` in `jarvis.toml` turn them on and off. The Azure MCP server needs [uv](https://docs.astral.sh/uv/). What takes longer than 15 seconds goes on in the background and shows on the work list.
+- **Your yes**: looking something up needs no permission. Every command, and every change in Azure, is shown exactly first and only happens after you say “yes” or press Yes; no answer in 45 seconds means no. Jarvis itself warns when a command looks drastic, such as deleting, stopping, pushing or deploying, and refuses to wipe a disk or a whole home or system folder. Passwords, keys and tokens are never asked for, and hidden when they turn up in an answer.
+- **Your own settings**: put names of organisations and projects in `jarvis.local.toml` beside `jarvis.toml`, under `notes`. Git ignores that file. Run `bin/build` after a change.
+- **Words on the screen**: the orb tells by its colour what goes on. Words appear when Jarvis needs your yes or when you typed; `show_words = true` shows them always.
 - **Log**: `build/jarvis/jarvis.log` holds what you asked, what Jarvis answered, how long it took, and every failure or crash. It stays on this computer, and only you can read it. When Jarvis starts and it is over 5 MB, a new one begins and one old one is kept. Set `log_words = false` in `jarvis.toml` to leave the words out. To follow it: `tail -f build/jarvis/jarvis.log`.
 - **No exe is added to Windows**: Microsoft's own `dotnet` runs a small package from this folder. WebView2 keeps its files in `%LOCALAPPDATA%\VoiceAssistant`.
 - **Not yet**: clicking and typing in apps, handing work to Claude Code.
@@ -111,6 +115,8 @@ Go decides everything. The part for Windows only does what Go asks, one line of 
 | `internal/screen` | What the window shows, and what was pressed in it |
 | `internal/speech`, `internal/sound` | Speech models; microphone and speakers |
 | `internal/models` | AI models, replaceable in the settings |
+| `internal/tools` | What Jarvis can use besides the screen: the Azure CLI, commands and MCP servers |
+| `internal/consent` | Knows a yes from a no |
 | `internal/desktop` | Finding apps and windows, and talking to the system's helper |
 | `platform/windows` | The Windows part, in C#: the helper and the window |
 | `jarvis/audio/online_voice_server.py` | Reaches the online voice, shared with the Python version |

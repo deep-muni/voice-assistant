@@ -13,6 +13,7 @@ import (
 	"github.com/deep-muni/voice-assistant/internal/screen"
 	"github.com/deep-muni/voice-assistant/internal/sound"
 	"github.com/deep-muni/voice-assistant/internal/speech"
+	"github.com/deep-muni/voice-assistant/internal/tools"
 	"github.com/deep-muni/voice-assistant/internal/voice"
 )
 
@@ -23,7 +24,7 @@ const (
 	onlineVoiceProgram = "jarvis.audio.online_voice_server"
 )
 
-func converseAloud(ctx context.Context, settings voiceSettings, greeting string, folder string, helper *desktop.Helper, jarvis *assistant.Assistant, windowCommand []string) error {
+func converseAloud(ctx context.Context, settings voiceSettings, callsYou string, folder string, helper *desktop.Helper, jarvis *assistant.Assistant, shell *tools.Shell, windowCommand []string) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	ears, reader, closeSpeech, err := openSpeech(settings, folder)
@@ -40,20 +41,28 @@ func converseAloud(ctx context.Context, settings voiceSettings, greeting string,
 	defer window.Close()
 	session := newSession(jarvis, window.Show)
 	session.logsWords = settings.LogWords
+	session.board.ShowsWords = settings.ShowWords
+	greeting, farewell := assistant.Address("Yes?", callsYou), assistant.Address("Standing by.", callsYou)
+	session.shell = shell
+	shell.Watch(session.showRunning)
 	conversation := &voice.Conversation{
 		Name:        settings.Name,
 		Greeting:    greeting,
+		Farewell:    farewell,
 		StaysAwake:  time.Duration(settings.StaysAwakeSeconds) * time.Second,
 		Ears:        movingEars{Ears: ears, move: window.Hear, louder: &sound.Gain{}},
 		HearingRate: speech.HearingRate,
 		Mouth:       mouth{voice: reader, says: session.board.Says, move: window.Hear},
-		Answer:      session.carryOut,
+		Answer:      session.answerAloud,
 		InCall:      desktop.WatchCalls(ctx, helper.MicrophoneUsers, settings.NotCalls).InCall,
 		Attends:     session.board.Attention,
 	}
 	session.voice = conversation
-	// The answer to its name alone should come at once.
-	go func() { _, _ = reader.Speak(ctx, greeting) }()
+	// These should come at once when they are needed.
+	go func() {
+		_, _ = reader.Speak(ctx, greeting)
+		_, _ = reader.Speak(ctx, farewell)
+	}()
 	go jarvis.GetReady(ctx)
 	closed := make(chan error, 1)
 	go func() {

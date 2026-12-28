@@ -1,6 +1,10 @@
 # How Jarvis addresses you. Leave it empty for nothing.
 calls_you = "sir"
 
+# Facts about your work for the AI model, such as names of projects. Personal ones belong in jarvis.local.toml, a file
+# beside this one that is never shared. Whatever is set there adds to these settings or replaces them.
+notes = ""
+
 # Which AI models Jarvis may use. Plain commands such as "open notepad" need none.
 #
 # To add one, copy a [models.NAME] block and put NAME in [jobs].
@@ -21,6 +25,8 @@ address = "http://127.0.0.1:11434/v1"
 model = "qwen3:1.7b"
 # Answers come much sooner when the model does not think first.
 reasoning = "none"
+# Azure, commands and MCP servers are too much for it.
+only_simple_tools = true
 # At 0 a small model makes the fewest mistakes.
 temperature = 0
 timeout_seconds = 60
@@ -28,6 +34,21 @@ timeout_seconds = 60
 # For each job, the models to try in order. An empty list means no AI.
 [jobs]
 conversation = ["claude", "laptop"]
+
+# What Jarvis may use besides the screen. Changes are only made after your yes, and passwords and keys are never read.
+[tools]
+# The Azure CLI, with the account that is signed in there (az login). It also reaches Azure DevOps.
+azure_cli = true
+# Commands and scripts in your own shell. Each one is shown first and needs your yes.
+commands = true
+
+# MCP servers: programs that offer more tools in a standard way. Add a block for each one.
+# tools names the ones to use; with many, answers get slow and worse. leave_out hides details of them.
+[mcp.azure]
+command = ["uvx", "--from", "msmcp-azure==3.0.3", "azmcp", "server", "start", "--read-only", "--mode", "all", "--namespace", "subscription", "--namespace", "group", "--namespace", "monitor", "--namespace", "resourcehealth", "--namespace", "aks", "--namespace", "advisor", "--namespace", "storage"]
+# Left out on purpose: tools that read logs, files or databases, because those can hold personal data.
+tools = ["subscription_list", "group_list", "group_resource_list", "aks_cluster_get", "aks_nodepool_get", "monitor_metrics_definitions", "monitor_metrics_query", "resourcehealth_availability-status_get", "resourcehealth_health-events_list", "advisor_recommendation_summary", "storage_account_get"]
+leave_out = ["tenant", "auth-method", "retry-delay", "retry-max-delay", "retry-max-retries", "retry-mode", "retry-network-timeout"]
 
 # What you call an app, and its name in the Start menu.
 [nicknames]
@@ -68,6 +89,9 @@ python = "python/bin/python"
 # Also writes what you ask and what Jarvis answers to jarvis.log, to find out what goes wrong. It stays on this computer.
 # false keeps only whether each request worked and how long it took.
 log_words = true
+# Also shows what you say and what Jarvis answers beside the orb. Without it the orb tells by its colour what goes on,
+# and words only appear when Jarvis needs your yes or when you typed.
+show_words = false
 # Jarvis does not listen while another app uses the microphone, such as a call. These apps don't count.
 # msrdc.exe is WSL itself.
 not_calls = ["msrdc.exe", "obs64.exe", "Microsoft.ScreenSketch", "Clipchamp", "XboxGamingOverlay", "GameBar", "ScreenRec", "ShareX", "Loom", "Camtasia"]

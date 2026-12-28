@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/deep-muni/voice-assistant/internal/tools"
 )
 
 // Website can be opened by its name in the settings. Search is where to look something up; the words go at its end.
@@ -46,6 +48,14 @@ func (c *Control) browse(ctx context.Context, name, address string) error {
 	c.opened = time.Now()
 	_, err = c.show(ctx, name, before)
 	return err
+}
+
+func (c *Control) openPage(ctx context.Context, address string) (string, error) {
+	page, err := url.Parse(address)
+	if err != nil || page.Scheme != "https" || page.Host == "" {
+		return "", fmt.Errorf("%w: the address %q", tools.ErrMadeUp, address)
+	}
+	return "Here it is.", c.browse(ctx, page.Host, page.String())
 }
 
 // openWebsite reports false when the name belongs to an app instead.

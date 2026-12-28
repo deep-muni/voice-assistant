@@ -171,7 +171,7 @@ func claudeWords(question Question) (instructions, conversation string, err erro
 	if len(question.Tools) > 0 {
 		functions := make([]chatFunction, len(question.Tools))
 		for i, tool := range question.Tools {
-			functions[i] = chatFunction(tool)
+			functions[i] = described(tool)
 		}
 		tools, err := json.Marshal(functions)
 		if err != nil {

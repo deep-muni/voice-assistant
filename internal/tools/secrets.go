@@ -1,0 +1,30 @@
+package tools
+
+import "regexp"
+
+const (
+	longestResult = 12000
+	hidden        = "[hidden]"
+)
+
+var secrets = []*regexp.Regexp{
+	regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)`),
+	regexp.MustCompile(`\beyJ[\w-]{8,}\.[\w-]{8,}(?:\.[\w-]*)?`),
+	regexp.MustCompile(`\b(?:gh[pousr]_\w{20,}|sk-[\w-]{20,}|xox[abprs]-[\w-]{10,}|AKIA[0-9A-Z]{16})`),
+	regexp.MustCompile(`[A-Za-z0-9+/]{86}==`),
+}
+
+// The name stays visible, so it is clear what was hidden.
+var namedSecrets = regexp.MustCompile(`(?i)([\w.-]*(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|account[_-]?key|shared[_-]?access[_-]?signature|connection[_-]?string|\bsig)[\w.-]*"?\s*[:=]\s*)("(?:[^"\\]|\\.)+"|'[^']+'|[^\s,;&"'}]+)`)
+
+// presentable hides passwords, keys and tokens, and shortens what is too long for a model to read quickly.
+func presentable(text string) string {
+	for _, secret := range secrets {
+		text = secret.ReplaceAllString(text, hidden)
+	}
+	text = namedSecrets.ReplaceAllString(text, "${1}"+hidden)
+	if len(text) > longestResult {
+		return text[:longestResult] + "\n[the rest was left out]"
+	}
+	return text
+}

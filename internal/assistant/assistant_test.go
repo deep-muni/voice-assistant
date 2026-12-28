@@ -14,6 +14,7 @@ import (
 	"github.com/deep-muni/voice-assistant/internal/commands"
 	"github.com/deep-muni/voice-assistant/internal/desktop"
 	"github.com/deep-muni/voice-assistant/internal/models"
+	"github.com/deep-muni/voice-assistant/internal/tools"
 )
 
 // screen is a working stand-in: it knows some apps and remembers what was done.
@@ -78,7 +79,7 @@ func answer(t *testing.T, on *screen, model *scripted, request, want string) {
 
 func TestAPlainCommandNeverReachesTheModel(t *testing.T) {
 	pc, model := &screen{apps: []string{"notepad"}}, &scripted{}
-	answer(t, pc, model, "Open Notepad.", "Done open app.")
+	answer(t, pc, model, "Open Notepad.", "Right away. Done open app.")
 	if len(model.asked) > 0 {
 		t.Error("the model was asked")
 	}
@@ -101,7 +102,7 @@ func TestAnUnknownAppIsLeftToTheModel(t *testing.T) {
 func TestTheModelTakesOneStepAfterAnother(t *testing.T) {
 	pc := &screen{apps: []string{"Paint"}}
 	model := asksFor(call("open_app", `{"name":"Paint"}`), call("arrange_window", `{"name":"Paint","place":"left"}`))
-	answer(t, pc, model, "open paint and put it on the left", "Done open app. Done arrange window.")
+	answer(t, pc, model, "open paint and put it on the left", "All done.")
 	if want := (commands.Command{Kind: commands.Arrange, Target: "Paint", Value: "left"}); pc.done[1] != want {
 		t.Errorf("did %+v", pc.done)
 	}
@@ -114,7 +115,7 @@ func TestTheModelTakesOneStepAfterAnother(t *testing.T) {
 func TestSeveralStepsAskedForAtOnceAreAllTaken(t *testing.T) {
 	pc := &screen{apps: []string{"Paint"}}
 	both := []models.Call{call("open_app", `{"name":"Paint"}`), call("change_volume", `{"change":"mute"}`)}
-	answer(t, pc, &scripted{answers: []models.Answer{{Calls: both}}}, "open paint and mute the sound", "Done open app. Done change volume.")
+	answer(t, pc, &scripted{answers: []models.Answer{{Calls: both}}}, "open paint and mute the sound", "All done.")
 }
 
 func TestStepsAfterAFailedOneAreNotTaken(t *testing.T) {
@@ -129,7 +130,7 @@ func TestStepsAfterAFailedOneAreNotTaken(t *testing.T) {
 func TestAStepTheModelRepeatsIsTakenOnce(t *testing.T) {
 	pc := &screen{}
 	quieter := call("change_volume", `{"change":"down"}`)
-	answer(t, pc, asksFor(quieter, quieter), "it's too loud in here", "Done change volume.")
+	answer(t, pc, asksFor(quieter, quieter), "it's too loud in here", "Right away. Done change volume.")
 	if len(pc.done) != 1 {
 		t.Errorf("did %+v", pc.done)
 	}
@@ -143,6 +144,95 @@ func TestWhatAModelMakesUpIsRefused(t *testing.T) {
 		if said != cannotDoIt || len(pc.done) > 0 {
 			t.Errorf("%s: said %q, did %+v", invention.Tool, said, pc.done)
 		}
+	}
+}
+
+// cabinet is a box with one harmless tool and one that needs a yes.
+type cabinet struct{ done []string }
+
+func (c *cabinet) Offers() []models.Tool { return []models.Tool{{Name: "look"}, {Name: "delete"}} }
+
+func (c *cabinet) Use(_ context.Context, call models.Call, agreed string) (tools.Result, error) {
+	if call.Tool == "delete" {
+		question := tools.NeedsYes{Question: "Shall I delete it?", Exactly: string(call.Arguments)}
+		if err := question.Unless(agreed); err != nil {
+			return tools.Result{}, err
+		}
+	}
+	c.done = append(c.done, call.Tool+string(call.Arguments))
+	return tools.Result{Text: "3 files", ForModel: true}, nil
+}
+
+func withCabinet(model models.Model) (*Assistant, *cabinet) {
+	box := &cabinet{}
+	jarvis := New(&screen{}, model, quarterPastNine, "")
+	jarvis.Learn("The files are blue.", box)
+	return jarvis, box
+}
+
+func TestWhatAToolFoundIsToldInTheWordsOfTheModel(t *testing.T) {
+	model := &scripted{answers: []models.Answer{{Calls: []models.Call{call("look", `{}`)}}, {Text: "You have three files."}}}
+	jarvis, _ := withCabinet(model)
+	if got := jarvis.Answer(t.Context(), "how many files do I have"); got.Text != "You have three files." || !got.Worked {
+		t.Errorf("got %+v", got)
+	}
+	if told := model.asked[1].Conversation; told[len(told)-1].Text != "3 files" || !strings.Contains(model.asked[0].Instructions, "The files are blue.") {
+		t.Errorf("the model was told %+v", told)
+	}
+}
+
+func TestAChangeIsMadeOnceAndOnlyAfterAYes(t *testing.T) {
+	for answer, wanted := range map[string]int{"yes": 1, "Yes, please.": 1, "no": 0, "yeah": 0, "what time is it": 0} {
+		jarvis, box := withCabinet(&scripted{answers: []models.Answer{{Calls: []models.Call{call("delete", `{"file":"a"}`)}}, {Text: "It is gone."}}})
+		asked := jarvis.Answer(t.Context(), "delete my file")
+		if asked.Asks == nil || asked.Asks.Exactly != `{"file":"a"}` || len(box.done) > 0 {
+			t.Fatalf("got %+v, did %q", asked, box.done)
+		}
+		jarvis.Answer(t.Context(), answer)
+		jarvis.Answer(t.Context(), "yes")
+		if len(box.done) != wanted {
+			t.Errorf("after %q it did %q", answer, box.done)
+		}
+	}
+}
+
+func TestOneYesAllowsOneChange(t *testing.T) {
+	both := []models.Call{call("delete", `{"file":"a"}`), call("delete", `{"file":"b"}`)}
+	jarvis, box := withCabinet(&scripted{answers: []models.Answer{{Calls: both}}})
+	jarvis.Answer(t.Context(), "delete both files")
+	second := jarvis.Answer(t.Context(), "yes")
+	if second.Asks == nil || second.Asks.Exactly != `{"file":"b"}` || len(box.done) != 1 {
+		t.Errorf("got %+v, did %q", second, box.done)
+	}
+}
+
+func TestAYesThatComesTooLateChangesNothing(t *testing.T) {
+	now := quarterPastNine()
+	jarvis, box := withCabinet(asksFor(call("delete", `{"file":"a"}`)))
+	jarvis.now = func() time.Time { return now }
+	jarvis.Answer(t.Context(), "delete my file")
+	now = now.Add(time.Minute)
+	jarvis.Answer(t.Context(), "yes")
+	if len(box.done) > 0 {
+		t.Errorf("did %q", box.done)
+	}
+}
+
+func TestAnExactVolumeMayBeWrittenAsANumberOrAsText(t *testing.T) {
+	for _, arguments := range []string{`{"percent":35}`, `{"percent":"35"}`} {
+		pc := &screen{}
+		New(pc, asksFor(call("set_volume", arguments)), quarterPastNine, "").Answer(t.Context(), "a third of the volume please")
+		if len(pc.done) != 1 || pc.done[0] != (commands.Command{Kind: commands.ChangeVolume, Value: "35"}) {
+			t.Errorf("%s did %+v", arguments, pc.done)
+		}
+	}
+}
+
+func TestJarvisDoesNotAlwaysUseTheSameWords(t *testing.T) {
+	jarvis := New(&screen{}, &scripted{}, quarterPastNine, "sir")
+	first, second := jarvis.Answer(t.Context(), "mute"), jarvis.Answer(t.Context(), "mute")
+	if first.Text != "Right away, sir. Done change volume." || second.Text == first.Text {
+		t.Errorf("said %q, then %q", first.Text, second.Text)
 	}
 }
 
@@ -206,7 +296,7 @@ func TestOnlyTheLatestPartOfALongConversationIsSent(t *testing.T) {
 
 func TestSeveralPlainCommandsNeedNoModel(t *testing.T) {
 	pc, model := &screen{apps: []string{"calculator"}}, &scripted{}
-	answer(t, pc, model, "open calculator and put it on the left", "Done open app. Done arrange window.")
+	answer(t, pc, model, "open calculator and put it on the left", "Right away. That's all done.")
 	if len(model.asked) > 0 {
 		t.Error("the model was asked")
 	}
@@ -214,7 +304,7 @@ func TestSeveralPlainCommandsNeedNoModel(t *testing.T) {
 
 func TestWhatWasDoneBeforeAFailureIsStillReported(t *testing.T) {
 	model := &scripted{}
-	answer(t, &screen{}, model, "mute and open nothing", "Done change volume. Sorry, I couldn't find that on this computer.")
+	answer(t, &screen{}, model, "mute and open nothing", "I got part of the way. Sorry, I couldn't find that on this computer.")
 	if len(model.asked) > 0 {
 		t.Error("the model was asked to start over")
 	}
@@ -232,7 +322,7 @@ func TestJarvisKnowsWhetherItWorked(t *testing.T) {
 func TestJarvisAddressesTheUserOnceInEveryAnswer(t *testing.T) {
 	for request, want := range map[string]string{
 		"what time is it":             "It's 9:15 AM, sir.",
-		"open notepad and turn it up": "Done open app. Done change volume, sir.",
+		"open notepad and turn it up": "Right away, sir. That's all done.",
 		"open the moon":               "Sorry, I couldn't find that on this computer, sir.",
 		"write me a poem":             "Sorry, I can't do that yet, sir.",
 	} {

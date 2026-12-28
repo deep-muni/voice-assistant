@@ -101,11 +101,17 @@ func (o *openAIStyle) request(question Question) chatRequest {
 	for _, message := range slices.Concat(question.Examples, question.Conversation) {
 		messages = append(messages, chatMessage{Role: string(message.From), Content: message.Text, ToolCalls: written(message.Calls), CallID: message.CallID})
 	}
-	tools := make([]chatTool, len(question.Tools))
-	for i, tool := range question.Tools {
-		tools[i] = chatTool{Type: "function", Function: chatFunction(tool)}
+	var tools []chatTool
+	for _, tool := range question.Tools {
+		if !tool.Demanding || !o.setting.OnlySimpleTools {
+			tools = append(tools, chatTool{Type: "function", Function: described(tool)})
+		}
 	}
 	return chatRequest{Model: o.setting.Model, Messages: messages, Tools: tools, MaxTokens: o.setting.answerTokens(), Reasoning: o.setting.Reasoning, Temperature: o.setting.Temperature}
+}
+
+func described(tool Tool) chatFunction {
+	return chatFunction{Name: tool.Name, Description: tool.Description, Parameters: tool.Parameters}
 }
 
 func written(calls []Call) []chatCall {

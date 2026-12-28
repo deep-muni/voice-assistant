@@ -34,3 +34,19 @@ func TestMissingSettingsAreReported(t *testing.T) {
 		t.Error("missing settings went unnoticed")
 	}
 }
+
+func TestALocalFileAddsToTheSettings(t *testing.T) {
+	folder := t.TempDir()
+	for name, content := range map[string]string{
+		"jarvis.toml":       "calls_you = \"sir\"\n[nicknames]\nmail = \"Outlook\"\n",
+		"jarvis.local.toml": "notes = \"Works on boats.\"\n[nicknames]\nboat = \"Boat Planner\"\n",
+	} {
+		if err := os.WriteFile(filepath.Join(folder, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read, err := readSettings(filepath.Join(folder, "jarvis.toml"))
+	if err != nil || read.CallsYou != "sir" || read.Notes != "Works on boats." || len(read.Nicknames) != 2 {
+		t.Errorf("read %+v, %v", read, err)
+	}
+}

@@ -88,7 +88,8 @@ export function mount(root, does) {
 
   function fit() {
     const inUse = near || (document.hasFocus() && root.contains(document.activeElement))
-    const compact = moving || (current.mode === 'idle' && !current.listOpen && !inUse)
+    const hasWords = Boolean(current.text) || !panel.hidden
+    const compact = moving || (!hasWords && !inUse)
     if (root.dataset.compact === String(compact)) return
     root.dataset.compact = String(compact)
     does.compact(compact)

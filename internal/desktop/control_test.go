@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/deep-muni/voice-assistant/internal/commands"
+	"github.com/deep-muni/voice-assistant/internal/tools"
 )
 
 // computer is a working stand-in that remembers what happened on it.
@@ -28,6 +29,8 @@ type computer struct {
 	startedAt  time.Time
 	keepsFront error
 	browsed    []string
+	closed     []int64
+	changed    string
 }
 
 func (c *computer) Apps(_ context.Context, fresh bool) ([]App, error) {
@@ -65,8 +68,13 @@ func (c *computer) Arrange(_ context.Context, window Window, place string) error
 	c.places = map[int64]string{window.ID: place}
 	return c.broken
 }
+func (c *computer) Close(_ context.Context, window Window) error {
+	c.closed = append(c.closed, window.ID)
+	return c.broken
+}
 func (c *computer) SwitchDesktop(context.Context, string) error { return c.broken }
-func (c *computer) ChangeVolume(context.Context, string) (int, error) {
+func (c *computer) ChangeVolume(_ context.Context, change string) (int, error) {
+	c.changed = change
 	return c.volume, c.broken
 }
 
@@ -255,6 +263,62 @@ func TestAFailureOnTheComputerIsNotReportedAsDone(t *testing.T) {
 	for _, kind := range kinds {
 		if _, err := NewControl(pc, nil, nil).Do(context.Background(), commands.Command{Kind: kind, Target: "teams"}); err == nil {
 			t.Errorf("%s hid the failure", kind)
+		}
+	}
+}
+
+func TestAnAppIsClosed(t *testing.T) {
+	pc := office()
+	expectSaid(t, do(t, pc, commands.Command{Kind: commands.Close, Target: "teams"}), "Closed.")
+	if !slices.Equal(pc.closed, []int64{10}) {
+		t.Errorf("closed %v", pc.closed)
+	}
+}
+
+func TestATerminalIsClosedOnlyAfterAYesToThatTerminal(t *testing.T) {
+	pc := &computer{windows: []Window{{ID: 20, Title: "server", App: "WindowsTerminal", Front: true}}}
+	control := NewControl(pc, nil, nil)
+	closing := commands.Command{Kind: commands.Close, Target: "server"}
+	_, err := control.Do(t.Context(), closing)
+	needs, isQuestion := errors.AsType[tools.NeedsYes](err)
+	if !isQuestion || len(pc.closed) > 0 {
+		t.Fatalf("got %v, closed %v", err, pc.closed)
+	}
+	closing.Agreed = needs.Agreement()
+	pc.windows[0].Title = "server, other work"
+	if _, err := control.Do(t.Context(), closing); err == nil || len(pc.closed) > 0 {
+		t.Error("a yes to one window closed another")
+	}
+	pc.windows[0].Title = "server"
+	if _, err := control.Do(t.Context(), closing); err != nil || len(pc.closed) != 1 {
+		t.Errorf("got %v, closed %v", err, pc.closed)
+	}
+}
+
+func TestAVariantOfAnAppIsNotAQuestion(t *testing.T) {
+	pc := &computer{apps: []App{{"1", "Google Chrome"}, {"2", "Google Chrome (Ubuntu)"}}}
+	expectSaid(t, do(t, pc, commands.Command{Kind: commands.OpenApp, Target: "chrome"}), "Opening Google Chrome.")
+}
+
+func TestOnlyASecurePageIsOpened(t *testing.T) {
+	pc := office()
+	expectSaid(t, do(t, pc, commands.Command{Kind: commands.OpenPage, Target: "https://example.com/pullrequest/12"}), "Here it is.")
+	for _, address := range []string{"file:///etc/passwd", "http://example.com", "calc.exe", "https://"} {
+		if _, err := NewControl(pc, nil, nil).Do(t.Context(), commands.Command{Kind: commands.OpenPage, Target: address}); err == nil {
+			t.Errorf("opened %q", address)
+		}
+	}
+	if !slices.Equal(pc.browsed, []string{"https://example.com/pullrequest/12"}) {
+		t.Errorf("opened %q", pc.browsed)
+	}
+}
+
+func TestTheVolumeCannotGoBeyondItsEnds(t *testing.T) {
+	for asked, given := range map[string]string{"130": "100", "-5": "0", "35": "35"} {
+		pc := &computer{}
+		do(t, pc, commands.Command{Kind: commands.ChangeVolume, Value: asked})
+		if pc.changed != given {
+			t.Errorf("%s became %s", asked, pc.changed)
 		}
 	}
 }

@@ -2,13 +2,22 @@ package voice
 
 import "regexp"
 
+const (
+	leadIn  = `(?i)^\W*(?:(?:ok|okay|alright|all right|right|well|so|and|now|thanks|thank you|please|jarvis|you can|you may|(?:can|could|would|will) you)\W+)*`
+	leadOut = `(?:\W+(?:jarvis|sir|please|now|then|for now|bye|thanks|thank you))*\W*$`
+)
+
 var (
 	// noRequest is what people say while they think, or to confirm what they heard.
 	noRequest = regexp.MustCompile(`(?i)^\W*(?:(?:m+|h+m+|u+h+|u+m+|a+h+|oh|yeah|yep|yes|ok|okay|right|alright|cool|great|nice)\W*)+$`)
-	dismissal = regexp.MustCompile(`(?i)^\W*(?:(?:please|(?:can|could|would|will) you)\W+)*(?:(?:go (?:in|on|to|into)|be (?:in|on)) stand ?by(?: mode)?|stop(?: (?:it|talking|listening))?|quiet|be quiet|shut up|enough|cancel|never ?mind|that's all|that is all|that will be all|goodbye|good bye|bye|go to sleep|stand ?by(?: mode)?|thanks|thank you)(?:\W+(?:jarvis|sir|please|now|bye))*\W*$`)
+	hush      = regexp.MustCompile(leadIn + `(?:stop(?: (?:it|talking|listening))?|quiet|be quiet|shut up|enough|cancel|never ?mind|thanks|thank you)` + leadOut)
+	farewell  = regexp.MustCompile(leadIn + `(?:(?:(?:go|be|stay|get|put yourself) (?:back )?(?:in|on|to|into) (?:the )?)?stand[ -]?by(?: mode)?|good ?bye|bye|bye[ -]?bye|by by|see you(?: later| soon| tomorrow)?|good ?night|go (?:back )?to sleep|that's all|that is all|that will be all|that'll be all)` + leadOut)
 )
 
 func isNoRequest(sentence string) bool { return noRequest.MatchString(sentence) }
 
 // isDismissal is a request to be left alone.
-func isDismissal(request string) bool { return dismissal.MatchString(request) }
+func isDismissal(request string) bool { return hush.MatchString(request) || isFarewell(request) }
+
+// isFarewell is a dismissal that deserves a word in return.
+func isFarewell(request string) bool { return farewell.MatchString(request) }

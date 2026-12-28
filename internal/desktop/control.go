@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/deep-muni/voice-assistant/internal/commands"
+	"github.com/deep-muni/voice-assistant/internal/tools"
 )
 
 type App struct {
@@ -34,6 +36,7 @@ type System interface {
 	Windows(ctx context.Context) ([]Window, error)
 	BringToFront(ctx context.Context, window Window) error
 	Arrange(ctx context.Context, window Window, place string) error
+	Close(ctx context.Context, window Window) error
 	SwitchDesktop(ctx context.Context, direction string) error
 	ChangeVolume(ctx context.Context, change string) (percent int, err error)
 }
@@ -56,6 +59,9 @@ const (
 	ownWindowWait = 1500 * time.Millisecond
 )
 
+// terminals are the programs whose windows run other programs.
+var terminals = []string{"WindowsTerminal", "cmd", "powershell", "pwsh", "conhost", "OpenConsole", "wsl", "mintty"}
+
 type Control struct {
 	system    System
 	nicknames map[string]string
@@ -76,6 +82,10 @@ func (c *Control) Do(ctx context.Context, command commands.Command) (string, err
 		return c.open(ctx, command.Target)
 	case commands.SearchWeb:
 		return c.searchWeb(ctx, command.Target, command.Value)
+	case commands.OpenPage:
+		return c.openPage(ctx, command.Target)
+	case commands.Close:
+		return c.close(ctx, command.Target, command.Agreed)
 	case commands.SwitchTo:
 		return c.switchTo(ctx, command.Target)
 	case commands.Arrange:
@@ -194,6 +204,21 @@ func (c *Control) arrange(ctx context.Context, name, place string) (string, erro
 	return "Done.", c.system.Arrange(ctx, window, place)
 }
 
+// close asks first when closing would also end what runs inside.
+func (c *Control) close(ctx context.Context, name, agreed string) (string, error) {
+	window, err := c.findWindow(ctx, name)
+	if err != nil {
+		return "", err
+	}
+	if slices.ContainsFunc(terminals, func(terminal string) bool { return strings.EqualFold(window.App, terminal) }) {
+		question := tools.NeedsYes{Question: "Shall I close the terminal? What runs in it will end.", Exactly: window.Title}
+		if err := question.Unless(agreed); err != nil {
+			return "", err
+		}
+	}
+	return "Closed.", c.system.Close(ctx, window)
+}
+
 func (c *Control) findWindow(ctx context.Context, name string) (Window, error) {
 	for {
 		window, err := c.findWindowNow(ctx, name)
@@ -224,7 +249,11 @@ func (c *Control) findWindowNow(ctx context.Context, name string) (Window, error
 	return Window{}, fmt.Errorf("window %q: %w", name, ErrUnknownName)
 }
 
+// changeVolume takes up, down, mute, unmute or a level from 0 to 100.
 func (c *Control) changeVolume(ctx context.Context, change string) (string, error) {
+	if level, err := strconv.Atoi(change); err == nil {
+		change = strconv.Itoa(min(max(level, 0), 100))
+	}
 	percent, err := c.system.ChangeVolume(ctx, change)
 	if err != nil {
 		return "", err
@@ -273,7 +302,15 @@ func appsNamed(apps []App, name string) []App {
 			partial = append(partial, app)
 		}
 	}
-	return partial
+	return withoutVariants(partial)
+}
+
+// withoutVariants drops "Google Chrome (Ubuntu)" when there is also a "Google Chrome".
+func withoutVariants(apps []App) []App {
+	return slices.DeleteFunc(slices.Clone(apps), func(app App) bool {
+		plain, _, isVariant := strings.Cut(app.Name, " (")
+		return isVariant && slices.ContainsFunc(apps, func(other App) bool { return other.Name == plain })
+	})
 }
 
 // contains reports whether every word of name starts a word of text, so "power" finds "PowerPoint".

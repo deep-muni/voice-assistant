@@ -4,19 +4,22 @@ package assistant
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/deep-muni/voice-assistant/internal/commands"
+	"github.com/deep-muni/voice-assistant/internal/consent"
 	"github.com/deep-muni/voice-assistant/internal/desktop"
 	"github.com/deep-muni/voice-assistant/internal/models"
+	"github.com/deep-muni/voice-assistant/internal/tools"
 )
 
 const (
 	mostRemembered = 10
-	mostSteps      = 5
+	mostSteps      = 10
 
 	cannotDoIt    = "Sorry, I can't do that yet."
 	cannotFindIt  = "Sorry, I couldn't find that on this computer."
@@ -30,35 +33,78 @@ type Doer interface {
 
 type Assistant struct {
 	desktop      Doer
+	boxes        []tools.Box
 	model        models.Model
 	now          func() time.Time
 	callsYou     string
+	manner       *manner
+	notes        string
 	conversation []models.Message
+	waiting      *question
+}
+
+// question is something that is only done after a yes.
+type question struct {
+	tools.NeedsYes
+	until time.Time
+	goOn  func(ctx context.Context, agreed string) Reply
 }
 
 // New takes how to address the user, such as "sir", or nothing.
 func New(desktop Doer, model models.Model, now func() time.Time, callsYou string) *Assistant {
-	return &Assistant{desktop: desktop, model: model, now: now, callsYou: callsYou}
+	return &Assistant{desktop: desktop, boxes: []tools.Box{desktopBox{desktop}}, model: model, now: now, callsYou: callsYou, manner: &manner{callsYou: callsYou}}
+}
+
+// Learn gives Jarvis more tools, and notes about the user's world that a model should know.
+func (a *Assistant) Learn(notes string, boxes ...tools.Box) {
+	a.notes = strings.TrimSpace(notes)
+	a.boxes = append(a.boxes, boxes...)
 }
 
 // Reply is what to say, and whether everything asked for was done.
 type Reply struct {
 	Text   string
 	Worked bool
+	// Unclear means that nothing to do or to answer was found in the request, so perhaps it was not meant for Jarvis.
+	Unclear bool
+	// Asks is set when Jarvis first needs a yes or a no.
+	Asks *tools.NeedsYes
 }
 
 // Answer handles one request.
 func (a *Assistant) Answer(ctx context.Context, request string) Reply {
 	a.remember(models.User, request)
-	reply := a.handle(ctx, request)
+	reply := a.settle(ctx, request)
 	a.remember(models.Assistant, reply.Text)
 	return reply
+}
+
+// settle takes a yes or a no when one is waited for. Any other request means no.
+func (a *Assistant) settle(ctx context.Context, request string) Reply {
+	waiting := a.waiting
+	a.waiting = nil
+	if waiting == nil || a.now().After(waiting.until) {
+		return a.handle(ctx, request)
+	}
+	switch {
+	case consent.IsYes(request):
+		return waiting.goOn(ctx, waiting.Agreement())
+	case consent.IsNo(request):
+		return a.reply("Very well, I'll leave it as it is.", true)
+	default:
+		return a.handle(ctx, request)
+	}
+}
+
+func (a *Assistant) ask(needs tools.NeedsYes, goOn func(ctx context.Context, agreed string) Reply) Reply {
+	a.waiting = &question{NeedsYes: needs, until: a.now().Add(consent.Patience), goOn: goOn}
+	return Reply{Text: Address(needs.Question, a.callsYou), Worked: true, Asks: &needs}
 }
 
 // GetReady lets the model load and read its instructions, so the first request does not wait for that.
 func (a *Assistant) GetReady(ctx context.Context) {
 	greeting := []models.Message{{From: models.User, Text: "Hello"}}
-	if _, err := a.model.Ask(ctx, models.Question{Instructions: a.instructions(), Examples: a.examples(), Conversation: greeting, Tools: tools()}); err != nil {
+	if _, err := a.model.Ask(ctx, a.question(greeting)); err != nil {
 		slog.Warn("the AI model is not ready", "error", err)
 	}
 }
@@ -68,22 +114,45 @@ func (a *Assistant) handle(ctx context.Context, request string) Reply {
 	if !certain {
 		return a.askModel(ctx, cannotDoIt)
 	}
-	var said []string
-	for _, command := range understood {
+	return a.follow(ctx, understood, nil, "")
+}
+
+// follow carries out plain commands. What the user agreed to counts for the first of them only.
+func (a *Assistant) follow(ctx context.Context, all []commands.Command, said []string, agreed string) Reply {
+	for i, command := range all {
+		command.Agreed = agreed
+		agreed = ""
 		result, err := a.do(ctx, command)
 		if errors.Is(err, desktop.ErrUnknownName) && len(said) == 0 {
 			return a.askModel(ctx, cannotFindIt)
 		}
+		if needs, isQuestion := errors.AsType[tools.NeedsYes](err); isQuestion {
+			return a.ask(needs, func(ctx context.Context, agreed string) Reply { return a.follow(ctx, all[i:], said, agreed) })
+		}
 		if err != nil {
-			return a.reply(append(said, explain(err)), false)
+			return a.failure(explain(err), len(said) > 0)
 		}
 		said = append(said, result)
 	}
-	return a.reply(said, true)
+	if len(said) > 1 {
+		return Reply{Text: a.manner.obliging("That's all done."), Worked: true}
+	}
+	if all[0].Kind.OnlyTells() {
+		return a.reply(said[0], true)
+	}
+	return Reply{Text: a.manner.obliging(said[0]), Worked: true}
 }
 
-func (a *Assistant) reply(said []string, worked bool) Reply {
-	return Reply{Text: Address(strings.Join(said, " "), a.callsYou), Worked: worked}
+func (a *Assistant) reply(text string, worked bool) Reply {
+	return Reply{Text: Address(text, a.callsYou), Worked: worked}
+}
+
+// failure also tells when something was done before it went wrong.
+func (a *Assistant) failure(why string, isPartlyDone bool) Reply {
+	if isPartlyDone {
+		why = "I got part of the way. " + why
+	}
+	return a.reply(why, false)
 }
 
 // Address ends a text with how the user is addressed.
@@ -106,53 +175,101 @@ func (a *Assistant) do(ctx context.Context, command commands.Command) (string, e
 	}
 }
 
-// askModel lets the model take one step after another, telling it how each went, until it has no more to ask for.
-// Without a model, it answers with otherwise.
+func (a *Assistant) question(conversation []models.Message) models.Question {
+	return models.Question{Instructions: a.instructions(), Examples: a.examples(), Conversation: conversation, Tools: a.offers()}
+}
+
 func (a *Assistant) askModel(ctx context.Context, otherwise string) Reply {
-	conversation := slices.Clone(a.conversation)
-	var done steps
-	for len(done.calls) < mostSteps {
-		answer, err := a.model.Ask(ctx, models.Question{Instructions: a.instructions(), Examples: a.examples(), Conversation: conversation, Tools: tools()})
-		if err != nil {
-			slog.Error("no answer to a request", "steps", len(done.calls), "error", err)
-			return a.reply(append(done.said, otherwise), false)
-		}
-		if len(answer.Calls) == 0 && len(done.calls) == 0 {
-			return Reply{Text: answer.Text, Worked: true}
-		}
-		if len(answer.Calls) == 0 || done.include(answer.Calls[0]) {
-			return a.reply(done.said, true)
-		}
-		conversation = append(conversation, models.Message{From: models.Assistant, Text: answer.Text, Calls: answer.Calls})
-		for _, call := range answer.Calls[:min(len(answer.Calls), mostSteps-len(done.calls))] {
-			result, err := a.carryOut(ctx, call)
-			if err != nil {
-				return a.reply(append(done.said, explain(err)), false)
+	return a.takeSteps(ctx, &steps{conversation: slices.Clone(a.conversation), otherwise: otherwise}, "")
+}
+
+// takeSteps lets the model take one step after another, telling it how each went, until it has no more to ask for.
+// What the user agreed to counts for the next call only.
+func (a *Assistant) takeSteps(ctx context.Context, s *steps, agreed string) Reply {
+	for {
+		for len(s.next) > 0 && len(s.calls) < mostSteps {
+			call := s.next[0]
+			result, err := a.use(ctx, call, agreed)
+			agreed = ""
+			if needs, isQuestion := errors.AsType[tools.NeedsYes](err); isQuestion {
+				return a.ask(needs, func(ctx context.Context, agreed string) Reply { return a.takeSteps(ctx, s, agreed) })
 			}
-			done.add(call, result)
-			conversation = append(conversation, models.Message{From: models.Computer, Text: result, CallID: call.ID})
+			if err != nil {
+				reply := a.failure(explain(err), len(s.calls) > 0)
+				reply.Unclear = errors.Is(err, tools.ErrMadeUp) && len(s.calls) == 0
+				return reply
+			}
+			s.add(call, result)
+		}
+		if len(s.calls) >= mostSteps {
+			return a.reply("I stopped there, because it took too many steps.", false)
+		}
+		answer, err := a.model.Ask(ctx, a.question(s.conversation))
+		if err != nil {
+			slog.Error("no answer to a request", "steps", len(s.calls), "error", err)
+			reply := a.failure(s.otherwise, len(s.calls) > 0)
+			reply.Unclear = len(s.calls) == 0
+			return reply
+		}
+		if len(answer.Calls) == 0 || s.include(answer.Calls[0]) {
+			return a.conclude(s, answer.Text)
+		}
+		s.ask(answer)
+	}
+}
+
+// conclude says how things are at the end, not every step on the way.
+func (a *Assistant) conclude(s *steps, words string) Reply {
+	switch {
+	case words != "":
+		return Reply{Text: words, Worked: true}
+	case s.latest != "":
+		return Reply{Text: a.manner.obliging(s.latest), Worked: true}
+	default:
+		return Reply{Text: a.manner.obliging("That's done."), Worked: true}
+	}
+}
+
+func (a *Assistant) offers() []models.Tool {
+	var all []models.Tool
+	for _, box := range a.boxes {
+		all = append(all, box.Offers()...)
+	}
+	return all
+}
+
+func (a *Assistant) use(ctx context.Context, call models.Call, agreed string) (tools.Result, error) {
+	for _, box := range a.boxes {
+		if slices.ContainsFunc(box.Offers(), func(tool models.Tool) bool { return tool.Name == call.Tool }) {
+			slog.Info("uses a tool", "name", call.Tool)
+			return box.Use(ctx, call, agreed)
 		}
 	}
-	return a.reply(done.said, true)
+	return tools.Result{}, fmt.Errorf("%w: a tool called %q", tools.ErrMadeUp, call.Tool)
 }
 
-func (a *Assistant) carryOut(ctx context.Context, call models.Call) (string, error) {
-	command, err := commandFor(call)
-	if err != nil {
-		return "", err
-	}
-	return a.desktop.Do(ctx, command)
-}
-
-// steps are the calls carried out for one request. What is said about them comes from the computer, not from the model.
+// steps are what is done for one request.
 type steps struct {
-	calls []models.Call
-	said  []string
+	conversation []models.Message
+	otherwise    string
+	next         []models.Call
+	calls        []models.Call
+	// latest is what the computer last reported about itself.
+	latest string
 }
 
-func (s *steps) add(call models.Call, result string) {
+func (s *steps) ask(answer models.Answer) {
+	s.next = answer.Calls
+	s.conversation = append(s.conversation, models.Message{From: models.Assistant, Text: answer.Text, Calls: answer.Calls})
+}
+
+func (s *steps) add(call models.Call, result tools.Result) {
+	s.next = s.next[1:]
 	s.calls = append(s.calls, call)
-	s.said = append(s.said, result)
+	if !result.ForModel {
+		s.latest = result.Text
+	}
+	s.conversation = append(s.conversation, models.Message{From: models.Computer, Text: result.Text, CallID: call.ID})
 }
 
 // include spots a small model that asks for the same step again because it did not notice it was done.
@@ -171,7 +288,7 @@ func explain(err error) string {
 		return cannotFindIt
 	}
 	slog.Error("a step failed", "error", err)
-	if errors.Is(err, errMadeUp) {
+	if errors.Is(err, tools.ErrMadeUp) {
 		return cannotDoIt
 	}
 	return somethingWent + err.Error()

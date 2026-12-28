@@ -10,9 +10,11 @@ import (
 	"sync"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/deep-muni/voice-assistant/internal/assistant"
 	"github.com/deep-muni/voice-assistant/internal/screen"
+	"github.com/deep-muni/voice-assistant/internal/tools"
 	"github.com/deep-muni/voice-assistant/internal/work"
 )
 
@@ -28,11 +30,15 @@ func (d *desk) Answer(ctx context.Context, request string) assistant.Reply {
 	if request == "long" {
 		<-ctx.Done()
 	}
+	if request == "delete it" {
+		return assistant.Reply{Text: "Shall I?", Asks: &tools.NeedsYes{Question: "Shall I?", Exactly: "rm it"}}
+	}
 	return assistant.Reply{Text: "Did " + request + ".", Worked: true}
 }
 
-func (d *desk) Wake()  { d.awake = true }
-func (d *desk) Quiet() { d.asleep = true }
+func (d *desk) Wake()    { d.awake = true }
+func (d *desk) Quiet()   { d.asleep = true }
+func (d *desk) Settled() {}
 
 func (d *desk) show(state screen.State) {
 	d.mu.Lock()
@@ -73,7 +79,7 @@ func TestStopEndsTheWorkAndTheListening(t *testing.T) {
 		var d desk
 		session := d.session()
 		session.obey(t.Context(), screen.Press{Did: "ask", Text: "long"})
-		d.expect(t, screen.Working, "long", "doing long")
+		d.expect(t, screen.Working, "", "doing long")
 		session.obey(t.Context(), screen.Press{Did: "stop"})
 		d.expect(t, screen.Succeeded, "Stopped.")
 		if !d.asleep {
@@ -89,10 +95,10 @@ func TestWaitingWorkCanBeRemovedFromTheWindow(t *testing.T) {
 		session.obey(t.Context(), screen.Press{Did: "ask", Text: "long"})
 		synctest.Wait()
 		session.obey(t.Context(), screen.Press{Did: "ask", Text: "mute"})
-		d.expect(t, screen.Working, "long", "doing long", "next mute")
+		d.expect(t, screen.Working, "", "doing long", "next mute")
 		waiting := slices.IndexFunc(d.shown.Work, func(item work.Item) bool { return item.Status == work.Next })
 		session.obey(t.Context(), screen.Press{Did: "cancel", ID: d.shown.Work[waiting].ID})
-		d.expect(t, screen.Working, "long", "doing long")
+		d.expect(t, screen.Working, "", "doing long")
 		session.obey(t.Context(), screen.Press{Did: "stop"})
 	})
 }
@@ -132,9 +138,55 @@ func TestWordsAreLoggedOnlyWhenAskedFor(t *testing.T) {
 		var d desk
 		session := d.session()
 		session.logsWords = logsWords
-		session.carryOut(t.Context(), "open notepad")
+		session.answerAloud(t.Context(), "open notepad")
 		if !strings.Contains(log.String(), "worked=") || strings.Contains(log.String(), "notepad") != logsWords {
 			t.Errorf("log words %t: wrote %s", logsWords, &log)
 		}
 	}
+}
+
+func TestAQuestionStaysOnTheScreenUntilItIsAnswered(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var d desk
+		session := d.session()
+		session.obey(t.Context(), screen.Press{Did: "ask", Text: "delete it"})
+		d.expect(t, screen.Asking, "Shall I?", "needs-you Shall I?")
+		if ask := d.shown.Work[0].Ask; ask == nil || ask.Exactly != "rm it" {
+			t.Errorf("shows %+v", ask)
+		}
+		session.obey(t.Context(), screen.Press{Did: "answer", Text: "yes"})
+		d.expect(t, screen.Succeeded, "Did yes.")
+	})
+}
+
+func TestAQuestionDisappearsWhenNobodyAnswers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var d desk
+		d.session().obey(t.Context(), screen.Press{Did: "ask", Text: "delete it"})
+		time.Sleep(46 * time.Second)
+		d.expect(t, screen.Idle, "")
+	})
+}
+
+func TestWhatGoesOnInTheBackgroundIsListed(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var d desk
+		session := d.session()
+		session.showRunning([]tools.Running{{ID: "command1", Title: "start the server"}})
+		d.expect(t, screen.Idle, "", "doing start the server")
+		session.showRunning(nil)
+		d.expect(t, screen.Idle, "")
+	})
+}
+
+func TestASpokenAnswerIsNotWrittenUnlessAskedFor(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var d desk
+		session := d.session()
+		session.answerAloud(t.Context(), "mute")
+		d.expect(t, screen.Succeeded, "")
+		session.board.ShowsWords = true
+		session.answerAloud(t.Context(), "mute")
+		d.expect(t, screen.Succeeded, "Did mute.")
+	})
 }

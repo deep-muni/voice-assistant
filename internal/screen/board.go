@@ -2,6 +2,7 @@
 package screen
 
 import (
+	"slices"
 	"sync"
 	"time"
 
@@ -16,6 +17,7 @@ const (
 	Listening Mode = "listening"
 	Working   Mode = "working"
 	Speaking  Mode = "speaking"
+	Asking    Mode = "asking"
 	Succeeded Mode = "done"
 	Failed    Mode = "problem"
 
@@ -34,10 +36,14 @@ type State struct {
 // Board gathers what is going on and shows a new state after every change.
 type Board struct {
 	show func(State)
+	// ShowsWords also writes what is said. Otherwise the orb alone tells what goes on.
+	ShowsWords bool
 
 	mu        sync.Mutex
 	attention voice.Attention
 	items     []work.Item
+	running   []work.Item
+	question  []work.Item
 	result    result
 	saying    string
 	listOpen  bool
@@ -57,11 +63,37 @@ func (b *Board) Attention(now voice.Attention) { b.change(func() { b.attention =
 func (b *Board) Work(items []work.Item) {
 	b.change(func() {
 		b.items = items
-		b.listOpen = b.listOpen && len(items) > 0
+		b.closeEmptyList()
 	})
 }
 
-func (b *Board) ToggleList() { b.change(func() { b.listOpen = !b.listOpen && len(b.items) > 0 }) }
+// Running shows what goes on in the background.
+func (b *Board) Running(items []work.Item) {
+	b.change(func() {
+		b.running = items
+		b.closeEmptyList()
+	})
+}
+
+// Asks shows a question until it is answered, which Settled tells.
+func (b *Board) Asks(question work.Item) { b.change(func() { b.question = []work.Item{question} }) }
+
+func (b *Board) Settled() {
+	b.change(func() {
+		b.question = nil
+		b.closeEmptyList()
+	})
+}
+
+func (b *Board) closeEmptyList() { b.listOpen = b.listOpen && len(b.all()) > 0 }
+
+// all is everything going on, with what waits for the user first.
+func (b *Board) all() []work.Item {
+	// Never nil, because the window expects a list.
+	return append([]work.Item{}, slices.Concat(b.question, b.items, b.running)...)
+}
+
+func (b *Board) ToggleList() { b.change(func() { b.listOpen = !b.listOpen && len(b.all()) > 0 }) }
 
 // Says shows what Jarvis is saying, until it is told that nothing is said any more.
 func (b *Board) Says(text string) {
@@ -92,7 +124,10 @@ func (b *Board) change(apply func()) {
 
 func (b *Board) state() State {
 	mode, text := b.headline()
-	return State{Mode: mode, Text: text, Paused: b.attention == voice.Paused, ListOpen: b.listOpen, Work: b.items}
+	if !b.ShowsWords && (mode == Speaking || mode == Working || mode == Listening) {
+		text = ""
+	}
+	return State{Mode: mode, Text: text, Paused: b.attention == voice.Paused, ListOpen: b.listOpen, Work: b.all()}
 }
 
 // headline is the most important thing going on.
@@ -104,6 +139,9 @@ func (b *Board) headline() (Mode, string) {
 		if item.Status == work.Doing {
 			return Working, item.Title
 		}
+	}
+	if len(b.question) > 0 {
+		return Asking, b.question[0].Title
 	}
 	if time.Now().Before(b.result.until) {
 		return b.result.mode, b.result.text

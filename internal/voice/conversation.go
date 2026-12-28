@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"sync"
 	"time"
+
+	"github.com/deep-muni/voice-assistant/internal/consent"
 )
 
 // spokenOverChunks are kept, because an interruption is noticed a moment after it starts.
@@ -36,18 +38,28 @@ type Mouth interface {
 	Say(ctx context.Context, text string, starts func(sound []float32, rate int)) error
 }
 
+// Reply is what to say to a request, if anything.
+type Reply struct {
+	Text string
+	// Unclear means that nothing to do was found in the request, so perhaps it was not meant for Jarvis.
+	Unclear bool
+	// Asks means that the text is a question that waits for a yes or a no.
+	Asks bool
+}
+
 type Conversation struct {
 	Name string
 	// Greeting answers its name when nothing else was said.
 	Greeting string
+	// Farewell answers a goodbye, before it waits for its name again.
+	Farewell string
 	// StaysAwake is how long it keeps listening without its name after an answer.
 	StaysAwake time.Duration
 	Ears       Ears
 	// HearingRate is how many samples a second the sound has.
 	HearingRate int
 	Mouth       Mouth
-	// Answer returns what to say, if anything, and whether it did what was asked.
-	Answer func(ctx context.Context, request string) (answer string, worked bool)
+	Answer      func(ctx context.Context, request string) Reply
 	// InCall reports whether another app uses the microphone. Nothing is listened to meanwhile.
 	InCall func() bool
 	// Attends is told whenever the attention changes.
@@ -62,7 +74,9 @@ type Conversation struct {
 	startedInTime bool
 	// isExpecting means that Jarvis was called and now waits for the request.
 	isExpecting bool
-	stopTurn    context.CancelFunc
+	// asksUntil is how long a yes or a no is waited for.
+	asksUntil time.Time
+	stopTurn  context.CancelFunc
 }
 
 // Hold listens until the sound ends or ctx is cancelled.
@@ -89,11 +103,31 @@ func (c *Conversation) stayAwake(isExpecting bool) {
 	c.awakeUntil, c.isExpecting = time.Now().Add(c.StaysAwake), isExpecting
 }
 
+// Settled means that the question was answered in another way than by voice.
+func (c *Conversation) Settled() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.asksUntil = time.Time{}
+}
+
+func (c *Conversation) waitForAnswer() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.asksUntil = time.Now().Add(consent.Patience)
+	c.awakeUntil, c.isExpecting = c.asksUntil, true
+}
+
+func (c *Conversation) isAsking() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return time.Now().Before(c.asksUntil)
+}
+
 // Quiet stops it at once, whatever it is doing or saying, until its name is heard again.
 func (c *Conversation) Quiet() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.awakeUntil, c.startedInTime, c.isExpecting = time.Time{}, false, false
+	c.awakeUntil, c.asksUntil, c.startedInTime, c.isExpecting = time.Time{}, time.Time{}, false, false
 	if c.stopTurn != nil {
 		c.stopTurn()
 	}
@@ -150,7 +184,17 @@ func (c *Conversation) isAwake() bool {
 // respond answers what is meant for Jarvis. What others say is not kept.
 func (c *Conversation) respond(ctx context.Context, sentence string, sound <-chan []float32) {
 	request, isAddressed := addressed(sentence, c.Name)
-	if sentence == "" || !isAddressed && c.isAwake() && isNoRequest(sentence) {
+	if c.isAsking() {
+		isDecision := consent.IsYes(request) || consent.IsNo(request) || isDismissal(request)
+		if !isAddressed && !isDecision {
+			slog.Info("ignored a sentence while waiting for a yes or a no")
+			return
+		}
+		if isDismissal(request) {
+			c.Answer(ctx, "no")
+		}
+		c.Settled()
+	} else if sentence == "" || !isAddressed && c.isAwake() && isNoRequest(sentence) {
 		return
 	}
 	if !isAddressed && !c.isAwake() {
@@ -158,29 +202,43 @@ func (c *Conversation) respond(ctx context.Context, sentence string, sound <-cha
 		return
 	}
 	if isDismissal(request) {
-		c.Quiet()
+		c.leave(ctx, request, sound)
 		return
 	}
 	isMeant := c.isExpected() || isAddressed
 	turn, end := c.startTurn(ctx)
 	defer end()
-	answer, worked := c.Greeting, true
+	reply := Reply{Text: c.Greeting}
 	if request != "" {
-		answer, worked = c.Answer(turn, request)
+		reply = c.Answer(turn, request)
 	}
-	if !worked && !isMeant {
+	if reply.Unclear && !isMeant {
 		slog.Info("kept quiet about something said without its name")
 		c.ignoreOwnVoice(nil, sound)
 		return
 	}
 	var spokenOver [][]float32
-	if answer != "" && turn.Err() == nil {
-		spokenOver = c.say(turn, answer, sound)
+	if reply.Text != "" && turn.Err() == nil {
+		spokenOver = c.say(turn, reply.Text, sound)
 	}
 	c.ignoreOwnVoice(spokenOver, sound)
-	if turn.Err() == nil {
+	switch {
+	case turn.Err() != nil:
+	case reply.Asks:
+		c.waitForAnswer()
+	default:
 		c.stayAwake(request == "")
 	}
+}
+
+// leave ends the conversation until its name is heard again.
+func (c *Conversation) leave(ctx context.Context, request string, sound <-chan []float32) {
+	if isFarewell(request) && c.Farewell != "" {
+		turn, end := c.startTurn(ctx)
+		defer end()
+		c.ignoreOwnVoice(c.say(turn, c.Farewell, sound), sound)
+	}
+	c.Quiet()
 }
 
 // isExpected reports once whether Jarvis was waiting for this sentence.

@@ -86,6 +86,11 @@ func (h *Helper) Arrange(ctx context.Context, window Window, place string) error
 	return err
 }
 
+func (h *Helper) Close(ctx context.Context, window Window) error {
+	_, err := h.ask(ctx, request{Action: "close", Window: window.ID})
+	return err
+}
+
 func (h *Helper) SwitchDesktop(ctx context.Context, direction string) error {
 	_, err := h.ask(ctx, request{Action: "desktop", Value: direction})
 	return err
@@ -109,7 +114,8 @@ func (h *Helper) Start() error {
 	return h.start()
 }
 
-func (h *Helper) Close() {
+// Stop ends the helper.
+func (h *Helper) Stop() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.stop()

@@ -15,7 +15,7 @@ func helperThat(t *testing.T, script string) *Helper {
 		t.Fatal(err)
 	}
 	helper := NewHelper(path)
-	t.Cleanup(helper.Close)
+	t.Cleanup(helper.Stop)
 	return helper
 }
 

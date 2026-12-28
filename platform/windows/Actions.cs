@@ -11,6 +11,7 @@ internal static class Actions
         ["windows"] = _ => new Reply { Windows = OpenWindows.List() },
         ["front"] = request => Done(() => OpenWindows.BringToFront((nint)request.Window)),
         ["arrange"] = request => Done(() => OpenWindows.Arrange((nint)request.Window, request.Value)),
+        ["close"] = request => Done(() => OpenWindows.Close((nint)request.Window)),
         ["desktop"] = request => Done(() => Keyboard.SwitchDesktop(request.Value)),
         ["microphone"] = _ => new Reply { MicrophoneUsers = Microphone.Users() },
         ["volume"] = request => new Reply { Volume = Sound.Change(request.Value) },

@@ -24,6 +24,10 @@ internal static partial class Sound
             case "mute": speakers.SetMute(1, in source); break;
             case "unmute": speakers.SetMute(0, in source); break;
             case "": break;
+            case var exact when byte.TryParse(exact, out var percent) && percent <= 100:
+                speakers.SetMasterVolumeLevelScalar(percent / 100f, in source);
+                speakers.SetMute(0, in source);
+                break;
             default: throw new DesktopException($"I can't turn the volume '{change}'.");
         }
         speakers.GetMasterVolumeLevelScalar(out level);

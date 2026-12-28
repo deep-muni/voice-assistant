@@ -13,6 +13,7 @@ internal static unsafe partial class OpenWindows
     private const uint OwnerWindow = 4;
     private const int Cloaked = 14, VisibleFrame = 9;
     private const uint NearestMonitor = 2;
+    private const uint CloseMessage = 0x0010;
     private const uint KeepOrder = 0x0004, DoNotActivate = 0x0010;
     private const string InsideOfStoreApp = "Windows.UI.Core.CoreWindow";
     private static readonly TimeSpan FrontWait = TimeSpan.FromMilliseconds(600);
@@ -49,7 +50,25 @@ internal static unsafe partial class OpenWindows
         }
         if (!IsInFront(window))
         {
+            // Windows also puts a window in front when it is unfolded from the taskbar.
+            var whole = IsZoomed(window) ? ShowMaximised : ShowRestored;
+            ShowWindow(window, ShowMinimised);
+            ShowWindow(window, whole);
+            SetForegroundWindow(window);
+        }
+        if (!IsInFront(window))
+        {
             throw new DesktopException("Windows did not let me bring that window to the front.");
+        }
+    }
+
+    /// <summary>The same as its close button, so the app can still ask to save.</summary>
+    public static void Close(nint window)
+    {
+        MustExist(window);
+        if (!PostMessageW(window, CloseMessage, 0, 0))
+        {
+            throw new DesktopException("Windows did not let me close that window.");
         }
     }
 
@@ -200,6 +219,12 @@ internal static unsafe partial class OpenWindows
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool IsIconic(nint window);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsZoomed(nint window);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool PostMessageW(nint window, uint message, nint first, nint second);
     [LibraryImport("user32.dll")]
     private static partial nint GetWindow(nint window, uint relation);
     [LibraryImport("user32.dll")]

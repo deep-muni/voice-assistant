@@ -91,12 +91,20 @@ func serve(ctx context.Context, settings settings, folder string, chosen options
 	if err := helper.Start(); err != nil {
 		return err
 	}
-	defer helper.Close()
+	defer helper.Stop()
 	jarvis := assistant.New(desktop.NewControl(helper, settings.Nicknames, settings.Websites), model, time.Now, settings.CallsYou)
+	kit, err := openToolkit(settings)
+	if err != nil {
+		return err
+	}
+	defer kit.close()
+	jarvis.Learn(settings.Notes, kit.boxes()...)
+	connected := kit.connect(ctx)
 	switch {
 	case chosen.voice:
-		return converseAloud(ctx, settings.Voice, assistant.Address("Yes?", settings.CallsYou), folder, helper, jarvis, append(command, "window"))
+		return converseAloud(ctx, settings.Voice, settings.CallsYou, folder, helper, jarvis, kit.shell, append(command, "window"))
 	case chosen.request != "":
+		connected.Wait()
 		fmt.Println(jarvis.Answer(ctx, chosen.request).Text)
 		return nil
 	default:

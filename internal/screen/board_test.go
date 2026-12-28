@@ -18,6 +18,7 @@ func TestTheScreenShowsTheMostImportantThingGoingOn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var latest atomic.Pointer[State]
 		board := NewBoard(func(state State) { latest.Store(&state) })
+		board.ShowsWords = true
 		expect := func(when string, mode Mode, text string) {
 			t.Helper()
 			synctest.Wait()
@@ -43,6 +44,26 @@ func TestTheScreenShowsTheMostImportantThingGoingOn(t *testing.T) {
 		board.Attention(voice.Asleep)
 		expect("asleep", Idle, "")
 	})
+}
+
+func TestWithoutWordsOnlyAQuestionIsWritten(t *testing.T) {
+	var shown State
+	board := NewBoard(func(state State) { shown = state })
+	for mode, happens := range map[Mode]func(){
+		Listening: func() { board.Attention(voice.Awake) },
+		Working:   func() { board.Work(openingNotepad) },
+		Speaking:  func() { board.Says("It is ten o'clock.") },
+	} {
+		if happens(); shown.Text != "" {
+			t.Errorf("%s shows %q", mode, shown.Text)
+		}
+	}
+	board.Says("")
+	board.Work(nil)
+	board.Asks(work.Item{ID: "2", Status: work.NeedsYou, Title: "Shall I?"})
+	if shown.Mode != Asking || shown.Text != "Shall I?" {
+		t.Errorf("shows %+v", shown)
+	}
 }
 
 func TestAProblemLooksDifferentFromSuccess(t *testing.T) {

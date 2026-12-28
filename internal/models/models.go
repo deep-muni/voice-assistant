@@ -45,6 +45,8 @@ type Tool struct {
 	Name        string
 	Description string
 	Parameters  map[string]any
+	// Demanding tools are too much for a small model.
+	Demanding bool
 }
 
 // Answer holds words, tool calls, or both.

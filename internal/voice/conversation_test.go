@@ -17,6 +17,8 @@ type room struct {
 
 	// couldNot makes every request fail.
 	couldNot bool
+	// asks makes the answer to "Delete it." a question.
+	asks     string
 	speaking bool
 
 	forgot  int
@@ -54,15 +56,15 @@ func (r *room) Say(ctx context.Context, text string, starts func([]float32, int)
 
 func (r *room) conversation() *Conversation {
 	return &Conversation{
-		Name: "Jarvis", Greeting: "Yes?", StaysAwake: 20 * time.Second, Ears: r, HearingRate: testRate, Mouth: r,
+		Name: "Jarvis", Greeting: "Yes?", Farewell: "Standing by.", StaysAwake: 20 * time.Second, Ears: r, HearingRate: testRate, Mouth: r,
 		InCall:  func() bool { return r.inCall },
 		Attends: func(now Attention) { r.attends = append(r.attends, now) },
-		Answer: func(_ context.Context, request string) (string, bool) {
+		Answer: func(_ context.Context, request string) Reply {
 			r.asked = append(r.asked, request)
 			if r.while != nil {
 				r.while()
 			}
-			return "Done.", !r.couldNot
+			return Reply{Text: "Done.", Unclear: r.couldNot, Asks: r.asks != "" && request == r.asks}
 		},
 	}
 }
@@ -145,6 +147,24 @@ func TestTheRequestAfterCallingJarvisIsAlwaysAnswered(t *testing.T) {
 	if !slices.Equal(r.said, []string{"Yes?", "Done."}) {
 		t.Errorf("said %q", r.said)
 	}
+}
+
+func TestWhileJarvisAsksOnlyAYesOrANoCountsWithoutItsName(t *testing.T) {
+	r := &room{sentences: []string{"Jarvis, delete it.", "We had lunch.", "Yes."}, asks: "delete it."}
+	r.speak(t, 0, 5*time.Second, 25*time.Second)
+	expectAsked(t, r, "delete it.", "Yes.")
+}
+
+func TestAYesThatComesTooLateIsIgnored(t *testing.T) {
+	r := &room{sentences: []string{"Jarvis, delete it.", "Yes."}, asks: "delete it."}
+	r.speak(t, 0, 46*time.Second)
+	expectAsked(t, r, "delete it.")
+}
+
+func TestStoppingWhileJarvisAsksMeansNo(t *testing.T) {
+	r := &room{sentences: []string{"Jarvis, delete it.", "Stop."}, asks: "delete it."}
+	r.speak(t, 0, time.Second)
+	expectAsked(t, r, "delete it.", "no")
 }
 
 func TestCallingItsNameAloneWakesJarvis(t *testing.T) {
@@ -234,10 +254,21 @@ func TestJarvisStaysAwakeAndSilentWhenNothingIsAsked(t *testing.T) {
 }
 
 func TestADismissalEndsTheConversation(t *testing.T) {
-	for _, words := range []string{"Stop.", "Jarvis, stop!", "Thank you, Jarvis.", "Never mind.", "That's all.", "Jarvis, can you stand by?", "Go to standby mode."} {
+	for _, words := range []string{"Stop.", "Jarvis, stop!", "Thank you, Jarvis.", "Never mind.", "That's all.", "Jarvis, can you stand by?", "Go to standby mode.", "Okay, bye bye.", "Bye-bye, Jarvis.", "Okay thanks, stand by.", "Goodbye.", "You can go to sleep now.", "Alright, that's all for now."} {
 		r := &room{sentences: []string{"Jarvis, open notepad.", words, "Hello everyone."}}
 		r.speak(t)
 		expectAsked(t, r, "open notepad.")
+	}
+}
+
+func TestAGoodbyeIsAnsweredButStopIsObeyedInSilence(t *testing.T) {
+	for words, last := range map[string]string{"Bye bye.": "Standing by.", "Stand by.": "Standing by.", "Stop.": "Done."} {
+		r := &room{sentences: []string{"Jarvis, open notepad.", words, "Hello everyone."}}
+		r.speak(t)
+		expectAsked(t, r, "open notepad.")
+		if r.said[len(r.said)-1] != last {
+			t.Errorf("after %q it said %q", words, r.said)
+		}
 	}
 }
 

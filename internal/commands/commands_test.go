@@ -55,6 +55,10 @@ func TestTheVolumeCanBeChanged(t *testing.T) {
 	expect(t, "turn the volume up", Command{Kind: ChangeVolume, Value: "up"})
 	expect(t, "turn down the sound", Command{Kind: ChangeVolume, Value: "down"})
 	expect(t, "unmute", Command{Kind: ChangeVolume, Value: "unmute"})
+	expect(t, "set the volume to 35 percent", Command{Kind: ChangeVolume, Value: "35"})
+	expect(t, "Can you uh make the volume twenty?", Command{Kind: ChangeVolume, Value: "20"})
+	expect(t, "volume at half", Command{Kind: ChangeVolume, Value: "50"})
+	expect(t, "turn the volume up to the maximum", Command{Kind: ChangeVolume, Value: "100"})
 }
 
 func TestTheDesktopBesideThisOneCanBeReached(t *testing.T) {
