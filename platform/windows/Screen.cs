@@ -120,7 +120,7 @@ internal static class Screen
         var target = Find(window, number, expected);
         OpenWindows.BringToFront(window);
         var area = Place(target.Element);
-        Mouse.Drag(window, [.. points.Chunk(2).Select(point => (
+        Mouse.Draw(window, [.. points.Chunk(2).Select(point => new Point(
             area.Left + ((area.Right - area.Left) * point[0] / 10000),
             area.Top + ((area.Bottom - area.Top) * point[1] / 10000)))]);
     }

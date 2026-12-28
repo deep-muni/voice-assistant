@@ -2,21 +2,24 @@ using System.Text.Json.Serialization;
 
 namespace Jarvis.Desktop;
 
-/// <summary>One line of JSON from Jarvis.</summary>
+/// <summary>
+/// One line of JSON from Jarvis. What it leaves out keeps the value given here, which only works for properties with "set":
+/// those with "init" become null.
+/// </summary>
 internal sealed record Request
 {
-    public int Id { get; init; }
-    public string Action { get; init; } = "";
-    public string App { get; init; } = "";
-    public long Window { get; init; }
-    public string Value { get; init; } = "";
+    public int Id { get; set; }
+    public string Action { get; set; } = "";
+    public string App { get; set; } = "";
+    public long Window { get; set; }
+    public string Value { get; set; } = "";
 
     /// <summary>The number of something in the window, as it was read, or 0.</summary>
-    public int Element { get; init; }
+    public int Element { get; set; }
 
     /// <summary>The name it had when it was read.</summary>
-    public string Expected { get; init; } = "";
-    public IReadOnlyList<int> Points { get; init; } = [];
+    public string Expected { get; set; } = "";
+    public IReadOnlyList<int> Points { get; set; } = [];
 }
 
 /// <summary>One line of JSON back. An empty error means it worked.</summary>
