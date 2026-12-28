@@ -110,11 +110,11 @@ func TestSecretsAreHiddenFromTheModel(t *testing.T) {
 		`{"adminPassword": "hunter2 and more"}`, "DB_PASSWORD=hunter2", "AccountKey=hunter2;EndpointSuffix=x", "https://x/?sv=1&sig=hunter2",
 		"Bearer eyJhunter2abcdefg.eyJhunter2abcdefg.hunter2", "-----BEGIN RSA PRIVATE KEY-----\nhunter2\n-----END RSA PRIVATE KEY-----", "client_secret: 'hunter2'",
 	} {
-		if shown := presentable(text); strings.Contains(shown, "hunter2") {
+		if shown := Presentable(text); strings.Contains(shown, "hunter2") {
 			t.Errorf("%q became %q", text, shown)
 		}
 	}
-	if plain := `{"name": "monkey", "status": "active"}`; presentable(plain) != plain {
+	if plain := `{"name": "monkey", "status": "active"}`; Presentable(plain) != plain {
 		t.Errorf("changed %q", plain)
 	}
 }

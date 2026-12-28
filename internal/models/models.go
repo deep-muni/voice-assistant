@@ -19,7 +19,9 @@ type Question struct {
 	// Examples show a small model what to do. A model that needs none would take them for things that happened.
 	Examples     []Message
 	Conversation []Message
-	Tools        []Tool
+	// Situation is what is true right now, such as which windows are open.
+	Situation string
+	Tools     []Tool
 }
 
 type Speaker string

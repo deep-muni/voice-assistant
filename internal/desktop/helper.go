@@ -36,15 +36,20 @@ type request struct {
 	App    string `json:"app,omitempty"`
 	Window int64  `json:"window,omitempty"`
 	Value  string `json:"value,omitempty"`
+	// Element is the number of something in the window, and Expected the name it had.
+	Element  int    `json:"element,omitempty"`
+	Expected string `json:"expected,omitempty"`
+	Points   []int  `json:"points,omitempty"`
 }
 
 type reply struct {
-	ID              int      `json:"id"`
-	Error           string   `json:"error"`
-	Apps            []App    `json:"apps"`
-	Windows         []Window `json:"windows"`
-	Volume          int      `json:"volume"`
-	MicrophoneUsers []string `json:"microphoneUsers"`
+	ID              int       `json:"id"`
+	Error           string    `json:"error"`
+	Apps            []App     `json:"apps"`
+	Windows         []Window  `json:"windows"`
+	Elements        []Element `json:"elements"`
+	Volume          int       `json:"volume"`
+	MicrophoneUsers []string  `json:"microphoneUsers"`
 }
 
 // NewHelper takes the command that starts the helper.
@@ -88,6 +93,41 @@ func (h *Helper) Arrange(ctx context.Context, window Window, place string) error
 
 func (h *Helper) Close(ctx context.Context, window Window) error {
 	_, err := h.ask(ctx, request{Action: "close", Window: window.ID})
+	return err
+}
+
+func (h *Helper) Read(ctx context.Context, window Window) ([]Element, error) {
+	answer, err := h.ask(ctx, request{Action: "read", Window: window.ID})
+	return answer.Elements, err
+}
+
+func (h *Helper) Click(ctx context.Context, window Window, element Element, how string) error {
+	_, err := h.ask(ctx, request{Action: "click", Window: window.ID, Element: element.Number, Expected: element.Name, Value: how})
+	return err
+}
+
+func (h *Helper) Type(ctx context.Context, window Window, element Element, text string) error {
+	_, err := h.ask(ctx, request{Action: "type", Window: window.ID, Element: element.Number, Expected: element.Name, Value: text})
+	return err
+}
+
+func (h *Helper) Press(ctx context.Context, window Window, keys string) error {
+	_, err := h.ask(ctx, request{Action: "press", Window: window.ID, Value: keys})
+	return err
+}
+
+func (h *Helper) Drag(ctx context.Context, window Window, element Element, points []int) error {
+	_, err := h.ask(ctx, request{Action: "drag", Window: window.ID, Element: element.Number, Expected: element.Name, Points: points})
+	return err
+}
+
+func (h *Helper) Scroll(ctx context.Context, window Window, element Element, direction string) error {
+	_, err := h.ask(ctx, request{Action: "scroll", Window: window.ID, Element: element.Number, Value: direction})
+	return err
+}
+
+func (h *Helper) ChangeWallpaper(ctx context.Context) error {
+	_, err := h.ask(ctx, request{Action: "wallpaper"})
 	return err
 }
 

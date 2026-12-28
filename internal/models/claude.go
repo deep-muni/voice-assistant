@@ -187,6 +187,11 @@ func claudeWords(question Question) (instructions, conversation string, err erro
 			return "", "", err
 		}
 	}
+	if question.Situation != "" {
+		if err := writer.Encode(claudeLine{From: Computer, Text: question.Situation}); err != nil {
+			return "", "", err
+		}
+	}
 	return instructions, lines.String(), nil
 }
 

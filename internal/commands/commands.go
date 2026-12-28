@@ -10,17 +10,18 @@ import (
 type Kind string
 
 const (
-	OpenApp       Kind = "open app"
-	SwitchTo      Kind = "switch to window"
-	SearchWeb     Kind = "search the web"
-	OpenPage      Kind = "open page"
-	Close         Kind = "close window"
-	Arrange       Kind = "arrange window"
-	SwitchDesktop Kind = "switch desktop"
-	ChangeVolume  Kind = "change volume"
-	ListWindows   Kind = "list windows"
-	TellTime      Kind = "tell time"
-	TellDate      Kind = "tell date"
+	OpenApp         Kind = "open app"
+	SwitchTo        Kind = "switch to window"
+	SearchWeb       Kind = "search the web"
+	OpenPage        Kind = "open page"
+	Close           Kind = "close window"
+	ChangeWallpaper Kind = "change wallpaper"
+	Arrange         Kind = "arrange window"
+	SwitchDesktop   Kind = "switch desktop"
+	ChangeVolume    Kind = "change volume"
+	ListWindows     Kind = "list windows"
+	TellTime        Kind = "tell time"
+	TellDate        Kind = "tell date"
 )
 
 // ThisWindow is the target of requests such as "maximise this".
@@ -65,6 +66,8 @@ var namedLevels = map[string]string{
 	"twenty": "20", "thirty": "30", "forty": "40", "fifty": "50", "sixty": "60", "seventy": "70", "eighty": "80", "ninety": "90",
 }
 
+var namedNumbers = map[string]string{"one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9"}
+
 type rule struct {
 	wording *regexp.Regexp
 	build   func(words []string) Command
@@ -87,6 +90,9 @@ var rules = []rule{
 		}
 		return Command{Kind: SwitchDesktop, Value: "previous"}
 	}},
+	{regexp.MustCompile(`^(?:(?:go|switch|move) to )?(?:the )?(?:desktop|workspace) (?:number )?([1-9]|one|two|three|four|five|six|seven|eight|nine)$`), func(words []string) Command {
+		return Command{Kind: SwitchDesktop, Value: cmp.Or(namedNumbers[words[1]], words[1])}
+	}},
 	{regexp.MustCompile(`^(maximi[sz]e|minimi[sz]e) (.+)$`), func(words []string) Command {
 		return Command{Kind: Arrange, Target: words[2], Value: words[1][:len("maximi")] + "se"}
 	}},
@@ -103,6 +109,7 @@ var rules = []rule{
 	{regexp.MustCompile(`^(?:what(?:'s| is|) |how(?:'s| is) |tell me |show me )?(?:the )?((?:current )?(?:weather|temperature|forecast|news)\b.*)$`), search(usualSearch)},
 	{regexp.MustCompile(`^play (.+)$`), search(videoSearch)},
 	{regexp.MustCompile(`^(?:switch to|go to|focus on|focus|bring up|show me|show) (.+)$`), target(SwitchTo)},
+	{regexp.MustCompile(`^(?:change|switch) (?:the |my )?(?:wallpaper|background|desktop background)$`), always(Command{Kind: ChangeWallpaper})},
 	{regexp.MustCompile(`^(?:close|quit|exit) (.+)$`), target(Close)},
 	{regexp.MustCompile(`^(?:open up|open|launch|start|run) (.+)$`), target(OpenApp)},
 }

@@ -149,7 +149,7 @@ func (s *Server) Use(ctx context.Context, call models.Call, agreed string) (Resu
 			text.WriteString(words.Text)
 		}
 	}
-	return Result{Text: presentable(text.String()), ForModel: true}, nil
+	return Result{Text: Presentable(text.String()), ForModel: true}, nil
 }
 
 func shortened(text string) string {

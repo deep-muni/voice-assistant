@@ -37,6 +37,7 @@ type System interface {
 	BringToFront(ctx context.Context, window Window) error
 	Arrange(ctx context.Context, window Window, place string) error
 	Close(ctx context.Context, window Window) error
+	ChangeWallpaper(ctx context.Context) error
 	SwitchDesktop(ctx context.Context, direction string) error
 	ChangeVolume(ctx context.Context, change string) (percent int, err error)
 }
@@ -90,6 +91,8 @@ func (c *Control) Do(ctx context.Context, command commands.Command) (string, err
 		return c.switchTo(ctx, command.Target)
 	case commands.Arrange:
 		return c.arrange(ctx, command.Target, command.Value)
+	case commands.ChangeWallpaper:
+		return "There is a new wallpaper.", c.system.ChangeWallpaper(ctx)
 	case commands.SwitchDesktop:
 		return "Done.", c.system.SwitchDesktop(ctx, command.Value)
 	case commands.ChangeVolume:

@@ -14,11 +14,18 @@ internal static unsafe partial class OpenWindows
     private const int Cloaked = 14, VisibleFrame = 9;
     private const uint NearestMonitor = 2;
     private const uint CloseMessage = 0x0010;
+    private const uint Root = 2, RootOwner = 3;
     private const uint KeepOrder = 0x0004, DoNotActivate = 0x0010;
     private const string InsideOfStoreApp = "Windows.UI.Core.CoreWindow";
     private static readonly TimeSpan FrontWait = TimeSpan.FromMilliseconds(600);
 
     public static IReadOnlyList<WindowInfo> List()
+    {
+        var front = GetForegroundWindow();
+        return [.. All().Where(IsInTaskbar).Select(window => Describe(window, front))];
+    }
+
+    private static List<nint> All()
     {
         var handles = new List<nint>();
         var collected = GCHandle.Alloc(handles);
@@ -30,8 +37,7 @@ internal static unsafe partial class OpenWindows
         {
             collected.Free();
         }
-        var front = GetForegroundWindow();
-        return [.. handles.Where(IsInTaskbar).Select(window => Describe(window, front))];
+        return handles;
     }
 
     public static void BringToFront(nint window)
@@ -113,14 +119,32 @@ internal static unsafe partial class OpenWindows
     private static bool IsInFront(nint window)
     {
         var waited = Stopwatch.StartNew();
-        while (GetForegroundWindow() != window && waited.Elapsed < FrontWait)
+        while (!Belongs(GetForegroundWindow(), window) && waited.Elapsed < FrontWait)
         {
             Thread.Sleep(20);
         }
-        return GetForegroundWindow() == window;
+        return Belongs(GetForegroundWindow(), window);
     }
 
-    private static void MustExist(nint window)
+    /// <summary>A dialog or menu belongs to the window it was opened from.</summary>
+    public static bool Belongs(nint part, nint window) => part == window || GetAncestor(part, Root) == window || GetAncestor(part, RootOwner) == window;
+
+    public static void MustBeInFront(nint window)
+    {
+        if (!Belongs(GetForegroundWindow(), window))
+        {
+            throw new DesktopException("Another window came to the front.");
+        }
+    }
+
+    /// <summary>Its open dialogs and menus first, because those are what the user has to deal with.</summary>
+    public static IReadOnlyList<nint> WithItsDialogs(nint window) =>
+        [.. All().Where(part => part != window && IsWindowVisible(part) && !IsHiddenByWindows(part) && GetAncestor(part, RootOwner) == window), window];
+
+    public static Area Size(nint window) =>
+        GetWindowRect(window, out var area) ? area : throw new DesktopException("That window is no longer open.");
+
+    public static void MustExist(nint window)
     {
         if (!IsWindow(window))
         {
@@ -146,7 +170,7 @@ internal static unsafe partial class OpenWindows
     private static WindowInfo Describe(nint window, nint front)
     {
         GetWindowThreadProcessId(window, out var process);
-        return new WindowInfo(window, Title(window), ProcessName(process), window == front, IsIconic(window));
+        return new WindowInfo(window, Title(window), ProcessName(process), Belongs(front, window), IsIconic(window));
     }
 
     private static string ProcessName(uint id)
@@ -188,9 +212,6 @@ internal static unsafe partial class OpenWindows
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private record struct Area(int Left, int Top, int Right, int Bottom);
-
-    [StructLayout(LayoutKind.Sequential)]
     private struct MonitorInfo
     {
         public int Size;
@@ -225,6 +246,8 @@ internal static unsafe partial class OpenWindows
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool PostMessageW(nint window, uint message, nint first, nint second);
+    [LibraryImport("user32.dll")]
+    private static partial nint GetAncestor(nint window, uint which);
     [LibraryImport("user32.dll")]
     private static partial nint GetWindow(nint window, uint relation);
     [LibraryImport("user32.dll")]

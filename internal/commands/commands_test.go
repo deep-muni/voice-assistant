@@ -64,6 +64,8 @@ func TestTheVolumeCanBeChanged(t *testing.T) {
 func TestTheDesktopBesideThisOneCanBeReached(t *testing.T) {
 	expect(t, "go to the next desktop", Command{Kind: SwitchDesktop, Value: "next"})
 	expect(t, "previous workspace", Command{Kind: SwitchDesktop, Value: "previous"})
+	expect(t, "go to desktop three", Command{Kind: SwitchDesktop, Value: "3"})
+	expect(t, "Switch to workspace 2.", Command{Kind: SwitchDesktop, Value: "2"})
 }
 
 func TestQuestionsAboutTheTimeAndOpenWindowsNeedNoModel(t *testing.T) {

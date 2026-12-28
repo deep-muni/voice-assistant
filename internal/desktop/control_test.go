@@ -72,6 +72,7 @@ func (c *computer) Close(_ context.Context, window Window) error {
 	c.closed = append(c.closed, window.ID)
 	return c.broken
 }
+func (c *computer) ChangeWallpaper(context.Context) error       { return c.broken }
 func (c *computer) SwitchDesktop(context.Context, string) error { return c.broken }
 func (c *computer) ChangeVolume(_ context.Context, change string) (int, error) {
 	c.changed = change

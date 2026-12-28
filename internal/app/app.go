@@ -93,7 +93,7 @@ func serve(ctx context.Context, settings settings, folder string, chosen options
 	}
 	defer helper.Stop()
 	jarvis := assistant.New(desktop.NewControl(helper, settings.Nicknames, settings.Websites), model, time.Now, settings.CallsYou)
-	kit, err := openToolkit(settings)
+	kit, err := openToolkit(settings, helper)
 	if err != nil {
 		return err
 	}

@@ -50,7 +50,7 @@ func (p *program) waitFor(ctx context.Context, patience time.Duration) (ended bo
 func (p *program) stop() { killGroup(p.command) }
 
 // soFar is what a program that still runs has said.
-func (p *program) soFar() string { return presentable(strings.TrimSpace(p.output.String())) }
+func (p *program) soFar() string { return Presentable(strings.TrimSpace(p.output.String())) }
 
 // result is only for a program that ended.
 func (p *program) result() Result {
@@ -61,7 +61,7 @@ func (p *program) result() Result {
 	if text == "" {
 		text = "It worked and said nothing."
 	}
-	return Result{Text: presentable(text), ForModel: true}
+	return Result{Text: Presentable(text), ForModel: true}
 }
 
 // latest keeps the last part of what is written to it.

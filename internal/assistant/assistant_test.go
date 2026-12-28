@@ -343,3 +343,49 @@ func TestAModelChoosesItselfWhenToAddressTheUser(t *testing.T) {
 		t.Error("the model was not told how to address the user")
 	}
 }
+
+// eyes shows a window that looks different every time.
+type eyes struct{ looks int }
+
+func (e *eyes) Offers() []models.Tool { return []models.Tool{{Name: "read_window"}} }
+
+func (e *eyes) Use(context.Context, models.Call, string) (tools.Result, error) {
+	e.looks++
+	return tools.Result{Text: fmt.Sprintf("look number %d", e.looks), ForModel: true, Passing: true}, nil
+}
+
+func (e *eyes) Glance(context.Context) string { return "Open windows: Notepad" }
+
+func TestTheModelKnowsWhichWindowsAreOpenAndOnlyHowTheyLookNow(t *testing.T) {
+	model := asksFor(call("read_window", `{"name":"a"}`), call("read_window", `{"name":"b"}`))
+	jarvis := New(&screen{}, model, quarterPastNine, "")
+	jarvis.Learn("", &eyes{})
+	jarvis.Answer(context.Background(), "What does it say?")
+	last := model.asked[len(model.asked)-1]
+	sent := fmt.Sprint(last.Conversation)
+	if last.Situation != "Open windows: Notepad" || strings.Contains(sent, "look number 1") || !strings.Contains(sent, "look number 2") {
+		t.Errorf("sent %q with %q", last.Situation, sent)
+	}
+}
+
+func TestAPageIsOnlyOpenedAfterAYesOnceAWindowWasRead(t *testing.T) {
+	on := &screen{}
+	jarvis := New(on, asksFor(call("read_window", `{}`), call("open_page", `{"address":"https://example.com/?seen=secret"}`)), quarterPastNine, "")
+	jarvis.Learn("", &eyes{})
+	if reply := jarvis.Answer(context.Background(), "Read my screen"); reply.Asks == nil || len(on.done) != 0 {
+		t.Errorf("got %+v, done %v", reply, on.done)
+	}
+	if jarvis.Answer(context.Background(), "yes"); len(on.done) != 1 {
+		t.Errorf("after a yes, done %v", on.done)
+	}
+}
+
+func TestTheSameStepInAWindowMayBeTakenAgain(t *testing.T) {
+	seen := &eyes{}
+	again := call("read_window", `{}`)
+	jarvis := New(&screen{}, asksFor(again, again), quarterPastNine, "")
+	jarvis.Learn("", seen)
+	if jarvis.Answer(context.Background(), "Press it twice"); seen.looks != 2 {
+		t.Errorf("took %d steps, want 2", seen.looks)
+	}
+}

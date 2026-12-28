@@ -10,6 +10,13 @@ internal sealed record Request
     public string App { get; init; } = "";
     public long Window { get; init; }
     public string Value { get; init; } = "";
+
+    /// <summary>The number of something in the window, as it was read, or 0.</summary>
+    public int Element { get; init; }
+
+    /// <summary>The name it had when it was read.</summary>
+    public string Expected { get; init; } = "";
+    public IReadOnlyList<int> Points { get; init; } = [];
 }
 
 /// <summary>One line of JSON back. An empty error means it worked.</summary>
@@ -19,16 +26,21 @@ internal sealed record Reply
     public string? Error { get; init; }
     public IReadOnlyList<AppInfo>? Apps { get; init; }
     public IReadOnlyList<WindowInfo>? Windows { get; init; }
+    public IReadOnlyList<ElementInfo>? Elements { get; init; }
     public int? Volume { get; init; }
     public IReadOnlyList<string>? MicrophoneUsers { get; init; }
 }
 
-/// <summary>Something the user did in the window. "size" only reports how large the page is.</summary>
+/// <summary>Something the user did in the window. "show" only reports which part of the page is in use.</summary>
 internal sealed record Press
 {
     public string Did { get; init; } = "";
     public string? Id { get; init; }
     public string? Text { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Left { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Top { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int Width { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -42,6 +54,9 @@ internal sealed record Press
 internal sealed record AppInfo(string Id, string Name);
 
 internal sealed record WindowInfo(long Id, string Title, string App, bool Front, bool Minimised);
+
+/// <summary>Something in a window. The value is what a field or document holds.</summary>
+internal sealed record ElementInfo(int Number, string Kind, string Name, string Value, string State);
 
 internal sealed class DesktopException(string message) : Exception(message);
 

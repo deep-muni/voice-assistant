@@ -23,7 +23,10 @@ type ability struct {
 	values      []string
 }
 
-const theName = "The app's or website's name only"
+const (
+	theName  = "The app's or website's name only"
+	openPage = "open_page"
+)
 
 // desktopBox offers what can be done on the screen.
 type desktopBox struct{ desktop Doer }
@@ -39,15 +42,17 @@ func (b desktopBox) Use(ctx context.Context, call models.Call, agreed string) (t
 }
 
 var abilities = map[string]ability{
-	"open_app":       {commands.OpenApp, "Open an app on this computer, or a website.", "name", theName, "", "", nil},
-	"open_page":      {commands.OpenPage, "Open one exact web page.", "address", "The full address, starting with https://", "", "", nil},
-	"close_window":   {commands.Close, "Close an open window or app. It asks by itself when something is not saved.", "name", theName, "", "", nil},
-	"switch_to":      {commands.SwitchTo, "Bring a window that is already open to the front.", "name", theName, "", "", nil},
-	"arrange_window": {commands.Arrange, "Move or resize one open window.", "name", theName, "place", "", []string{"left", "right", "maximise", "minimise"}},
-	"search_web":     {commands.SearchWeb, "Show search results in the browser. Use it for anything current, such as weather, news or prices.", "query", "What to search for", "site", "youtube for videos and music, maps only for places, google for everything else", []string{"google", "youtube", "maps", "wikipedia"}},
-	"switch_desktop": {commands.SwitchDesktop, "Go to the virtual desktop beside this one.", "", "", "direction", "", []string{"next", "previous"}},
-	"set_volume":     {commands.ChangeVolume, "Set the speaker volume to an exact level. Half is 50 and the highest is 100.", "", "", "percent", "A whole number from 0 to 100", nil},
-	"change_volume":  {commands.ChangeVolume, "Make the sound a step louder or quieter, or mute it.", "", "", "change", "", []string{"up", "down", "mute", "unmute"}},
+	"open_app":         {commands.OpenApp, "Open an app on this computer, or a website.", "name", theName, "", "", nil},
+	openPage:           {commands.OpenPage, "Open one exact web page.", "address", "The full address, starting with https://", "", "", nil},
+	"close_window":     {commands.Close, "Close an open window or app. It asks by itself when something is not saved.", "name", theName, "", "", nil},
+	"switch_to":        {commands.SwitchTo, "Bring a window that is already open to the front.", "name", theName, "", "", nil},
+	"arrange_window":   {commands.Arrange, "Move or resize one open window.", "name", theName, "place", "", []string{"left", "right", "maximise", "minimise"}},
+	"search_web":       {commands.SearchWeb, "Show search results in the browser. Use it for anything current, such as weather, news or prices.", "query", "What to search for", "site", "youtube for videos and music, maps only for places, google for everything else", []string{"google", "youtube", "maps", "wikipedia"}},
+	"change_wallpaper": {commands.ChangeWallpaper, "Put another picture behind the windows.", "", "", "", "", nil},
+	"switch_desktop":   {commands.SwitchDesktop, "Go to the virtual desktop beside this one.", "", "", "direction", "", []string{"next", "previous"}},
+	"go_to_desktop":    {commands.SwitchDesktop, "Go to a virtual desktop, also called a workspace, by its number.", "", "", "number", "", []string{"1", "2", "3", "4", "5", "6", "7", "8", "9"}},
+	"set_volume":       {commands.ChangeVolume, "Set the speaker volume to an exact level. Half is 50 and the highest is 100.", "", "", "percent", "A whole number from 0 to 100", nil},
+	"change_volume":    {commands.ChangeVolume, "Make the sound a step louder or quieter, or mute it.", "", "", "change", "", []string{"up", "down", "mute", "unmute"}},
 }
 
 func (desktopBox) Offers() []models.Tool {

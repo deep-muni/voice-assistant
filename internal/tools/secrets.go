@@ -12,13 +12,16 @@ var secrets = []*regexp.Regexp{
 	regexp.MustCompile(`\beyJ[\w-]{8,}\.[\w-]{8,}(?:\.[\w-]*)?`),
 	regexp.MustCompile(`\b(?:gh[pousr]_\w{20,}|sk-[\w-]{20,}|xox[abprs]-[\w-]{10,}|AKIA[0-9A-Z]{16})`),
 	regexp.MustCompile(`[A-Za-z0-9+/]{86}==`),
+	// Bank cards and social security numbers.
+	regexp.MustCompile(`\b(?:\d{4}[ -]){3}\d{4}\b`),
+	regexp.MustCompile(`\b\d{3}-\d{2}-\d{4}\b`),
 }
 
 // The name stays visible, so it is clear what was hidden.
 var namedSecrets = regexp.MustCompile(`(?i)([\w.-]*(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|account[_-]?key|shared[_-]?access[_-]?signature|connection[_-]?string|\bsig)[\w.-]*"?\s*[:=]\s*)("(?:[^"\\]|\\.)+"|'[^']+'|[^\s,;&"'}]+)`)
 
-// presentable hides passwords, keys and tokens, and shortens what is too long for a model to read quickly.
-func presentable(text string) string {
+// Presentable hides passwords, keys and tokens, and shortens what is too long for a model to read quickly.
+func Presentable(text string) string {
 	for _, secret := range secrets {
 		text = secret.ReplaceAllString(text, hidden)
 	}

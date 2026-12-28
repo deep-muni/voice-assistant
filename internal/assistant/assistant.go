@@ -19,7 +19,7 @@ import (
 
 const (
 	mostRemembered = 10
-	mostSteps      = 10
+	mostSteps      = 25
 
 	cannotDoIt    = "Sorry, I can't do that yet."
 	cannotFindIt  = "Sorry, I couldn't find that on this computer."
@@ -180,7 +180,7 @@ func (a *Assistant) question(conversation []models.Message) models.Question {
 }
 
 func (a *Assistant) askModel(ctx context.Context, otherwise string) Reply {
-	return a.takeSteps(ctx, &steps{conversation: slices.Clone(a.conversation), otherwise: otherwise}, "")
+	return a.takeSteps(ctx, &steps{conversation: slices.Clone(a.conversation), otherwise: otherwise, situation: a.glance(ctx)}, "")
 }
 
 // takeSteps lets the model take one step after another, telling it how each went, until it has no more to ask for.
@@ -189,7 +189,7 @@ func (a *Assistant) takeSteps(ctx context.Context, s *steps, agreed string) Repl
 	for {
 		for len(s.next) > 0 && len(s.calls) < mostSteps {
 			call := s.next[0]
-			result, err := a.use(ctx, call, agreed)
+			result, err := a.useAfter(ctx, s, call, agreed)
 			agreed = ""
 			if needs, isQuestion := errors.AsType[tools.NeedsYes](err); isQuestion {
 				return a.ask(needs, func(ctx context.Context, agreed string) Reply { return a.takeSteps(ctx, s, agreed) })
@@ -204,7 +204,9 @@ func (a *Assistant) takeSteps(ctx context.Context, s *steps, agreed string) Repl
 		if len(s.calls) >= mostSteps {
 			return a.reply("I stopped there, because it took too many steps.", false)
 		}
-		answer, err := a.model.Ask(ctx, a.question(s.conversation))
+		question := a.question(s.conversation)
+		question.Situation = s.situation
+		answer, err := a.model.Ask(ctx, question)
 		if err != nil {
 			slog.Error("no answer to a request", "steps", len(s.calls), "error", err)
 			reply := a.failure(s.otherwise, len(s.calls) > 0)
@@ -230,12 +232,39 @@ func (a *Assistant) conclude(s *steps, words string) Reply {
 	}
 }
 
+// glancer is a box that can tell what is going on around the user.
+type glancer interface {
+	Glance(ctx context.Context) string
+}
+
+func (a *Assistant) glance(ctx context.Context) string {
+	var seen []string
+	for _, box := range a.boxes {
+		if looks, can := box.(glancer); can {
+			seen = append(seen, looks.Glance(ctx))
+		}
+	}
+	return strings.Join(seen, "\n")
+}
+
 func (a *Assistant) offers() []models.Tool {
 	var all []models.Tool
 	for _, box := range a.boxes {
 		all = append(all, box.Offers()...)
 	}
 	return all
+}
+
+// useAfter asks before a page is opened once a window was read. Text in that window could have told the model to send
+// what it saw to a stranger's address.
+func (a *Assistant) useAfter(ctx context.Context, s *steps, call models.Call, agreed string) (tools.Result, error) {
+	if call.Tool == openPage && s.look > 0 {
+		needs := tools.NeedsYes{Question: "Shall I open that page?", Exactly: string(call.Arguments)}
+		if err := needs.Unless(agreed); err != nil {
+			return tools.Result{}, err
+		}
+	}
+	return a.use(ctx, call, agreed)
 }
 
 func (a *Assistant) use(ctx context.Context, call models.Call, agreed string) (tools.Result, error) {
@@ -252,10 +281,15 @@ func (a *Assistant) use(ctx context.Context, call models.Call, agreed string) (t
 type steps struct {
 	conversation []models.Message
 	otherwise    string
+	situation    string
 	next         []models.Call
 	calls        []models.Call
 	// latest is what the computer last reported about itself.
 	latest string
+	// look is where in the conversation the latest look at a window is, or 0.
+	look int
+	// isLooking means that the latest step was one in a window.
+	isLooking bool
 }
 
 func (s *steps) ask(answer models.Answer) {
@@ -269,14 +303,24 @@ func (s *steps) add(call models.Call, result tools.Result) {
 	if !result.ForModel {
 		s.latest = result.Text
 	}
+	s.isLooking = result.Passing
+	if result.Passing {
+		if s.look > 0 {
+			s.conversation[s.look].Text = "Done. How it looked then is no longer true."
+		}
+		s.look = len(s.conversation)
+	}
 	s.conversation = append(s.conversation, models.Message{From: models.Computer, Text: result.Text, CallID: call.ID})
 }
 
-// include spots a small model that asks for the same step again because it did not notice it was done.
+// include spots a small model that asks for the same step again because it did not notice it was done. Pressing the same
+// button twice in a window can be meant.
 func (s *steps) include(call models.Call) bool {
-	return slices.ContainsFunc(s.calls, func(earlier models.Call) bool {
-		return earlier.Tool == call.Tool && string(earlier.Arguments) == string(call.Arguments)
-	})
+	if len(s.calls) == 0 || s.isLooking {
+		return false
+	}
+	latest := s.calls[len(s.calls)-1]
+	return latest.Tool == call.Tool && string(latest.Arguments) == string(call.Arguments)
 }
 
 func explain(err error) string {

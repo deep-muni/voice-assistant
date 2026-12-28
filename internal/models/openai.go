@@ -101,6 +101,10 @@ func (o *openAIStyle) request(question Question) chatRequest {
 	for _, message := range slices.Concat(question.Examples, question.Conversation) {
 		messages = append(messages, chatMessage{Role: string(message.From), Content: message.Text, ToolCalls: written(message.Calls), CallID: message.CallID})
 	}
+	// A small model without the demanding tools would only be confused by it.
+	if question.Situation != "" && !o.setting.OnlySimpleTools {
+		messages = append(messages, chatMessage{Role: "system", Content: question.Situation})
+	}
 	var tools []chatTool
 	for _, tool := range question.Tools {
 		if !tool.Demanding || !o.setting.OnlySimpleTools {

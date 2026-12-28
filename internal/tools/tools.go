@@ -22,6 +22,8 @@ type Result struct {
 	Text string
 	// ForModel means that the text is information for the model to answer with, not a sentence to say.
 	ForModel bool
+	// Passing means that it shows how things look right now. A newer one takes its place.
+	Passing bool
 }
 
 // NeedsYes asks the user before something is changed.
