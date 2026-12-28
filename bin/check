@@ -2,6 +2,11 @@
 # Everything that has to pass before a commit.
 set -e
 cd "$(dirname "$(dirname "$(readlink -f "$0")")")"
+test -z "$(gofmt -l cmd internal)"
+go vet ./...
+go tool staticcheck ./...
+go test -race ./...
+node --test 'ui/*.test.js'
 bin=.venv/bin
 $bin/ruff check jarvis tests checks
 $bin/mypy

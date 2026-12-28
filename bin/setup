@@ -8,16 +8,24 @@ releases=https://github.com/k2-fsa/sherpa-onnx/releases/download
 uv sync
 
 mkdir -p models
+# download PATH SHA256: a file that is not exactly the expected one is thrown away.
+download() {
+  echo "Downloading ${1##*/}…"
+  curl -fL --retry 3 --progress-bar "$releases/$1" -o models/download.part
+  echo "$2  models/download.part" | sha256sum --check --quiet || { rm models/download.part; exit 1; }
+}
 fetch_model() {
   [ -d "models/$2" ] && return
-  echo "Downloading $2…"
-  curl -fL --progress-bar "$releases/$1/$2.tar.bz2" -o "models/$2.part"
-  tar -xjf "models/$2.part" -C models
-  rm "models/$2.part"
+  download "$1/$2.tar.bz2" "$3"
+  tar -xjf models/download.part -C models
+  rm models/download.part
 }
-fetch_model asr-models sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8
-fetch_model tts-models vits-piper-en_GB-alan-medium
-[ -f models/silero_vad.onnx ] || curl -fL --progress-bar "$releases/asr-models/silero_vad.onnx" -o models/silero_vad.onnx
+fetch_model asr-models sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8 32138e576b4f074155bb3c51f3a7c242c741948b5fce2c6e670cfbf43ccd4775
+fetch_model tts-models vits-piper-en_GB-alan-medium a48d4017da0f77668b27bed63fe6e04dd64c6397e1fadad4f460efb0ef7c9012
+if [ ! -f models/silero_vad.onnx ]; then
+  download asr-models/silero_vad.onnx 9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6
+  mv models/download.part models/silero_vad.onnx
+fi
 
 mkdir -p "$HOME/.local/bin" "$HOME/.config/systemd/user"
 ln -sf "$root/bin/jarvis" "$HOME/.local/bin/jarvis"

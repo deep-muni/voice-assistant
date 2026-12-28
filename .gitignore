@@ -8,3 +8,4 @@ __pycache__/
 /docs/
 /PLAN.md
 /config.local.toml
+/build/
