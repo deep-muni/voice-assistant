@@ -4,11 +4,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"slices"
 	"time"
 
-	"github.com/deep-muni/voice-assistant/internal/adapters/sound"
-	"github.com/deep-muni/voice-assistant/internal/adapters/speech"
 	"github.com/deep-muni/voice-assistant/internal/core/assistant"
 	"github.com/deep-muni/voice-assistant/internal/core/desktop"
 	"github.com/deep-muni/voice-assistant/internal/core/screen"
@@ -16,19 +13,14 @@ import (
 	"github.com/deep-muni/voice-assistant/internal/core/voice"
 )
 
-const (
-	chunksWaiting = 100
-	orbStep       = 50 * time.Millisecond
-	// audible is the level from which sound of the speakers counts.
-	audible = 0.004
-)
+const chunksWaiting = 100
 
 // senses are what Jarvis hears and speaks with.
 type senses struct {
 	ears ears
 	// rate is how many samples a second the ears need.
 	rate   int
-	voice  speaker
+	voice  voice.Voice
 	listen func(ctx context.Context, heard chan<- []float32) error
 	play   func(ctx context.Context, sound []float32, rate int) error
 }
@@ -37,10 +29,6 @@ type ears interface {
 	voice.Ears
 	// Read gives the words in a sound that is already complete.
 	Read(sound []float32) string
-}
-
-type speaker interface {
-	Speak(ctx context.Context, text string) (speech.Speech, error)
 }
 
 // display shows what Jarvis does and passes on what the user presses.
@@ -70,12 +58,12 @@ func converseAloud(ctx context.Context, settings settings, senses senses, shown 
 		Greeting:    greeting,
 		Farewell:    farewell,
 		StaysAwake:  time.Duration(settings.Voice.StaysAwakeSeconds) * time.Second,
-		Ears:        movingEars{Ears: senses.ears, move: shown.Hear, louder: &sound.Gain{}},
+		Ears:        &voice.LoudEars{Ears: senses.ears, Moves: shown.Hear},
 		HearingRate: senses.rate,
-		Mouth:       mouth{voice: senses.voice, play: senses.play, prepares: session.board.Prepares, says: session.board.Says, move: shown.Hear},
+		Mouth:       voice.Speaker{Voice: senses.voice, Play: senses.play, Prepares: session.board.Prepares, Says: session.board.Says, Moves: shown.Hear},
 		Answer:      session.answerAloud,
 		InCall:      desktop.WatchCalls(ctx, around.MicrophoneUsers, settings.Voice.NotCalls).InCall,
-		Speakers:    speakers{around: around, ears: senses.ears},
+		Speakers:    voice.PlayedSound{Recent: around.Played, Read: senses.ears.Read},
 		News:        session.news,
 		Attends:     session.board.Attention,
 	}
@@ -112,85 +100,4 @@ func listen(ctx context.Context, cancel context.CancelFunc, senses senses, conve
 	conversation.Hold(ctx, heard)
 	cancel()
 	return <-lost
-}
-
-// movingEars let the orb move with what they hear.
-type movingEars struct {
-	voice.Ears
-	move   func(level float64)
-	louder *sound.Gain
-}
-
-func (e movingEars) Hear(chunk []float32) (string, bool) {
-	chunk = e.louder.Apply(chunk)
-	e.move(sound.Level(chunk))
-	return e.Ears.Hear(chunk)
-}
-
-// speakers read the words in what this computer plays with the same ears that listen to the user, so both are misheard alike.
-type speakers struct {
-	around surroundings
-	ears   ears
-}
-
-func (s speakers) Words(ctx context.Context, last time.Duration) string {
-	if played := s.played(ctx, last); len(played) > 0 {
-		return s.ears.Read(played)
-	}
-	return ""
-}
-
-func (s speakers) Played(ctx context.Context, last time.Duration) bool {
-	return len(s.played(ctx, last)) > 0
-}
-
-func (s speakers) played(ctx context.Context, last time.Duration) []float32 {
-	played, err := s.around.Played(ctx, last)
-	if err != nil {
-		slog.Warn("cannot tell what this computer plays", "error", err)
-	}
-	if sound.Level(played) < audible {
-		return nil
-	}
-	return played
-}
-
-type mouth struct {
-	voice    speaker
-	play     func(ctx context.Context, sound []float32, rate int) error
-	prepares func()
-	says     func(text string)
-	move     func(level float64)
-}
-
-func (m mouth) Say(ctx context.Context, text string, starts func(sound []float32, rate int)) error {
-	started := time.Now()
-	m.prepares()
-	defer m.says("")
-	spoken, err := m.voice.Speak(ctx, text)
-	if err != nil {
-		return err
-	}
-	slog.Info("speaks", "after", time.Since(started).Round(time.Millisecond))
-	m.says(text)
-	ctx, stop := context.WithCancel(ctx)
-	defer stop()
-	words := voice.LongerPauses(spoken.Sound, spoken.Rate)
-	go moveAlong(ctx, words, spoken.Rate, m.move)
-	starts(words, spoken.Rate)
-	return m.play(ctx, words, spoken.Rate)
-}
-
-// moveAlong lets the orb move with what is being said.
-func moveAlong(ctx context.Context, spoken []float32, rate int, move func(level float64)) {
-	each := time.NewTicker(orbStep)
-	defer each.Stop()
-	for piece := range slices.Chunk(spoken, int(float64(rate)*orbStep.Seconds())) {
-		select {
-		case <-ctx.Done():
-			return
-		case <-each.C:
-			move(sound.Level(piece))
-		}
-	}
 }

@@ -116,8 +116,9 @@ models = "models"
 # The online voice, from Microsoft: what Jarvis says is sent there to be read aloud. It needs the internet.
 # Without it, or when this is empty, Jarvis uses the voice on this computer.
 online = "en-GB-RyanNeural"
-# The Python that reaches the online voice; bin/setup installs it. A relative path starts at the jarvis program.
-python = "python/bin/python"
+# The program that reaches the online voice, a small one in Python that bin/setup installs. Any other that answers the
+# same way can take its place. A relative path starts at the jarvis program.
+online_reader = ["online-voice/.venv/bin/python", "online-voice/read_aloud.py"]
 # Also writes what you ask and what Jarvis answers to jarvis.log, to find out what goes wrong. It stays on this computer.
 # false keeps only whether each request worked and how long it took.
 log_words = true

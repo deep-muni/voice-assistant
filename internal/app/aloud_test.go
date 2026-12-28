@@ -9,11 +9,11 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/deep-muni/voice-assistant/internal/adapters/speech"
 	"github.com/deep-muni/voice-assistant/internal/core/assistant"
 	"github.com/deep-muni/voice-assistant/internal/core/models"
 	"github.com/deep-muni/voice-assistant/internal/core/screen"
 	"github.com/deep-muni/voice-assistant/internal/core/tools"
+	"github.com/deep-muni/voice-assistant/internal/core/voice"
 )
 
 const hearingRate = 100
@@ -46,12 +46,12 @@ func (*room) Read([]float32) string { return "" }
 func (*room) Speaking() bool        { return false }
 func (*room) Forget()               {}
 
-func (r *room) Speak(_ context.Context, text string) (speech.Speech, error) {
+func (r *room) Speak(_ context.Context, text string) (voice.Speech, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	mark := float32(len(r.texts)+1) / hearingRate
 	r.texts[mark] = text
-	return speech.Speech{Sound: slices.Repeat([]float32{mark}, hearingRate), Rate: hearingRate}, nil
+	return voice.Speech{Sound: slices.Repeat([]float32{mark}, hearingRate), Rate: hearingRate}, nil
 }
 
 func (r *room) play(_ context.Context, sound []float32, _ int) error {

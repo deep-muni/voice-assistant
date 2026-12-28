@@ -1,3 +1,4 @@
+// Package sound records from the microphone and plays through the speakers, the same way on every system.
 package sound
 
 import (
@@ -18,20 +19,27 @@ const (
 	fadeOut = 200 * time.Millisecond
 )
 
-func record(rate int, deliver func([]float32)) (func(), error) {
+// Devices are the microphone and the speakers chosen in the settings of the system.
+type Devices struct {
+	// systems are the sound systems to try. None means those that this computer has.
+	systems []malgo.Backend
+}
+
+// Record gives one channel with this many samples a second, until it is stopped.
+func (d Devices) Record(rate int, deliver func([]float32)) (func(), error) {
 	settings := malgo.DefaultDeviceConfig(malgo.Capture)
 	settings.Capture.Format, settings.Capture.Channels = malgo.FormatF32, 1
 	settings.SampleRate, settings.PeriodSizeInMilliseconds = uint32(rate), chunkLength
-	return start(settings, func(_, input []byte, _ uint32) { deliver(samples(input)) })
+	return d.start(settings, func(_, input []byte, _ uint32) { deliver(samples(input)) })
 }
 
 // Play returns when the sound has been heard, or at once when ctx ends.
-func Play(ctx context.Context, sound []float32, rate int) error {
+func (d Devices) Play(ctx context.Context, sound []float32, rate int) error {
 	settings := malgo.DefaultDeviceConfig(malgo.Playback)
 	settings.Playback.Format, settings.Playback.Channels = malgo.FormatF32, 1
 	settings.SampleRate = uint32(rate)
 	played, finish := make(chan struct{}), sync.Once{}
-	stop, err := start(settings, func(output, _ []byte, _ uint32) {
+	stop, err := d.start(settings, func(output, _ []byte, _ uint32) {
 		count := min(len(sound), len(output)/bytesPerSample)
 		for i, sample := range sound[:count] {
 			binary.LittleEndian.PutUint32(output[i*bytesPerSample:], math.Float32bits(sample))
@@ -56,8 +64,8 @@ func Play(ctx context.Context, sound []float32, rate int) error {
 	return nil
 }
 
-func start(settings malgo.DeviceConfig, exchange malgo.DataProc) (stop func(), err error) {
-	system, err := malgo.InitContext(nil, malgo.ContextConfig{}, nil)
+func (d Devices) start(settings malgo.DeviceConfig, exchange malgo.DataProc) (stop func(), err error) {
+	system, err := malgo.InitContext(d.systems, malgo.ContextConfig{}, nil)
 	if err != nil {
 		return nil, fmt.Errorf("reach the sound system: %w", err)
 	}

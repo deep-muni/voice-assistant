@@ -1,4 +1,4 @@
-package speech
+package voice
 
 import (
 	"context"
@@ -13,13 +13,20 @@ const (
 	longestKept = 60
 )
 
-type speaker interface {
+// Speech is a sound with Rate samples a second.
+type Speech struct {
+	Sound []float32
+	Rate  int
+}
+
+// Voice reads a text aloud.
+type Voice interface {
 	Speak(ctx context.Context, text string) (Speech, error)
 }
 
 // Voices speaks with the online voice, and with the one on this computer while the other fails.
 type Voices struct {
-	online, local speaker
+	online, local Voice
 
 	mu        sync.Mutex
 	restUntil time.Time
@@ -27,7 +34,7 @@ type Voices struct {
 }
 
 // NewVoices takes nil for online when only the voice on this computer may be used.
-func NewVoices(online, local speaker) *Voices {
+func NewVoices(online, local Voice) *Voices {
 	return &Voices{online: online, local: local, kept: map[string]Speech{}}
 }
 

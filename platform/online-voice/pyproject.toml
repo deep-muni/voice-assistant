@@ -1,0 +1,9 @@
+[project]
+name = "jarvis-online-voice"
+version = "1.0.0"
+description = "Reads text aloud for Jarvis with the online voice of Microsoft Edge"
+requires-python = ">=3.12"
+dependencies = ["edge-tts>=7.4.2", "soundfile>=0.14"]
+
+[tool.uv]
+package = false

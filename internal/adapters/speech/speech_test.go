@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-const installed = "../../models"
+const installed = "../../../models"
 
 func TestJarvisHearsASentenceAsItWasSpoken(t *testing.T) {
 	if _, err := os.Stat(installed); err != nil {

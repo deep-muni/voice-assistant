@@ -3,15 +3,15 @@ package app
 import (
 	"context"
 	"path/filepath"
+	"slices"
 
 	"github.com/deep-muni/voice-assistant/internal/adapters/sound"
 	"github.com/deep-muni/voice-assistant/internal/adapters/speech"
 	"github.com/deep-muni/voice-assistant/internal/adapters/window"
 	"github.com/deep-muni/voice-assistant/internal/core/assistant"
 	"github.com/deep-muni/voice-assistant/internal/core/tools"
+	"github.com/deep-muni/voice-assistant/internal/core/voice"
 )
-
-const onlineVoiceProgram = "jarvis.audio.online_voice_server"
 
 // speak opens the real ears, voice and window, and talks with the user until they close Jarvis.
 func speak(ctx context.Context, settings settings, folder string, screen reached, jarvis *assistant.Assistant, jobs *tools.Background) error {
@@ -43,13 +43,15 @@ func openSenses(settings voiceSettings, folder string) (senses, func(), error) {
 		ears.Close()
 		return senses{}, nil, err
 	}
-	opened := senses{ears: ears, rate: speech.HearingRate, voice: speech.NewVoices(nil, local), listen: sound.NewMicrophone(speech.HearingRate).Listen, play: sound.Play}
+	devices := sound.Devices{}
+	microphone := voice.Microphone{Open: func(deliver func([]float32)) (func(), error) { return devices.Record(speech.HearingRate, deliver) }}
+	opened := senses{ears: ears, rate: speech.HearingRate, voice: voice.NewVoices(nil, local), listen: microphone.Listen, play: devices.Play}
 	closeLocal := func() { local.Close(); ears.Close() }
-	if settings.Online == "" {
+	if settings.Online == "" || len(settings.OnlineReader) == 0 {
 		return opened, closeLocal, nil
 	}
-	online := speech.NewOnlineVoice(within(folder, settings.Python), "-m", onlineVoiceProgram, settings.Online)
-	opened.voice = speech.NewVoices(online, local)
+	online := speech.NewOnlineVoice(folder, append(slices.Clone(settings.OnlineReader), settings.Online)...)
+	opened.voice = voice.NewVoices(online, local)
 	return opened, func() { online.Close(); closeLocal() }, nil
 }
 

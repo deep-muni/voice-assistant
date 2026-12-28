@@ -1,4 +1,4 @@
-package sound
+package voice
 
 import (
 	"slices"
@@ -14,5 +14,19 @@ func TestLouderSoundHasAHigherLevel(t *testing.T) {
 		if got := Level(slices.Repeat([]float32{example.sample}, example.count)); got != example.want {
 			t.Errorf("%d samples of %v have level %v, want %v", example.count, example.sample, got, example.want)
 		}
+	}
+}
+
+func TestAQuietVoiceIsMadeLouderAndALoudOneIsNot(t *testing.T) {
+	var level Gain
+	if got := level.Apply([]float32{0.05, -0.05}); got[0] < 0.49 || got[1] > -0.49 {
+		t.Errorf("quiet became %v", got)
+	}
+	if got := level.Apply([]float32{1}); got[0] != 0.5 {
+		t.Errorf("loud became %v", got)
+	}
+	var silent Gain
+	if got := silent.Apply([]float32{0, 0}); got[0] != 0 {
+		t.Errorf("silence became %v", got)
 	}
 }

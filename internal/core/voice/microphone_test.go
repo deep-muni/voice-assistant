@@ -1,4 +1,4 @@
-package sound
+package voice
 
 import (
 	"context"
@@ -44,7 +44,7 @@ func listenTo(t *testing.T, r *recorder, length time.Duration) (chunks int, err 
 		defer cancel()
 		sound := make(chan []float32, 10)
 		result := make(chan error, 1)
-		go func() { result <- (&Microphone{open: r.start}).Listen(ctx, sound) }()
+		go func() { result <- Microphone{Open: r.start}.Listen(ctx, sound) }()
 		for range sound {
 			chunks++
 		}
@@ -76,19 +76,5 @@ func TestTheMicrophoneIsReconnectedAfterSleep(t *testing.T) {
 func TestAMicrophoneThatNeverComesBackIsReported(t *testing.T) {
 	if _, err := listenTo(t, &recorder{}, time.Hour); err == nil {
 		t.Error("the missing microphone went unnoticed")
-	}
-}
-
-func TestAQuietVoiceIsMadeLouderAndALoudOneIsNot(t *testing.T) {
-	var level Gain
-	if got := level.Apply([]float32{0.05, -0.05}); got[0] < 0.49 || got[1] > -0.49 {
-		t.Errorf("quiet became %v", got)
-	}
-	if got := level.Apply([]float32{1}); got[0] != 0.5 {
-		t.Errorf("loud became %v", got)
-	}
-	var silent Gain
-	if got := silent.Apply([]float32{0, 0}); got[0] != 0 {
-		t.Errorf("silence became %v", got)
 	}
 }

@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 
 	sherpa "github.com/k2-fsa/sherpa-onnx-go/sherpa_onnx"
+
+	"github.com/deep-muni/voice-assistant/internal/core/voice"
 )
 
 const (
@@ -32,8 +34,7 @@ const (
 type Ears struct {
 	detector *sherpa.VoiceActivityDetector
 	reader   *sherpa.OfflineRecognizer
-	recent   []float32
-	heard    int
+	recent   voice.Recent
 }
 
 func NewEars(models string) (*Ears, error) {
@@ -64,28 +65,18 @@ func NewEars(models string) (*Ears, error) {
 	if reader == nil || detector == nil {
 		return nil, errors.New("the hearing models could not be loaded")
 	}
-	return &Ears{detector: detector, reader: reader}, nil
+	return &Ears{detector: detector, reader: reader, recent: voice.Recent{Keeps: keptSamples}}, nil
 }
 
 func (e *Ears) Hear(sound []float32) (string, bool) {
-	e.recent = append(e.recent, sound...)
-	if extra := len(e.recent) - keptSamples; extra > 0 {
-		e.recent = append(e.recent[:0], e.recent[extra:]...)
-	}
-	e.heard += len(sound)
+	e.recent.Add(sound)
 	e.detector.AcceptWaveform(sound)
 	if e.detector.IsEmpty() {
 		return "", false
 	}
 	speech := e.detector.Front()
 	e.detector.Pop()
-	return e.Read(e.between(speech.Start-lead, speech.Start+len(speech.Samples))), true
-}
-
-// between takes positions counted from the start of listening.
-func (e *Ears) between(start, end int) []float32 {
-	first := e.heard - len(e.recent)
-	return e.recent[max(0, start-first):max(0, end-first)]
+	return e.Read(e.recent.Between(speech.Start-lead, speech.Start+len(speech.Samples))), true
 }
 
 // Read turns one piece of speech into words.
@@ -102,18 +93,12 @@ func (e *Ears) Speaking() bool { return e.detector.IsSpeech() }
 
 func (e *Ears) Forget() {
 	e.detector.Reset()
-	e.recent, e.heard = e.recent[:0], 0
+	e.recent.Forget()
 }
 
 func (e *Ears) Close() {
 	sherpa.DeleteVoiceActivityDetector(e.detector)
 	sherpa.DeleteOfflineRecognizer(e.reader)
-}
-
-// Speech is a sound with Rate samples a second.
-type Speech struct {
-	Sound []float32
-	Rate  int
 }
 
 // Voice reads text aloud with a model on this computer.
@@ -137,12 +122,12 @@ func NewVoice(models string) (*Voice, error) {
 	return &Voice{model: model}, nil
 }
 
-func (v *Voice) Speak(_ context.Context, text string) (Speech, error) {
+func (v *Voice) Speak(_ context.Context, text string) (voice.Speech, error) {
 	spoken := v.model.Generate(text, 0, 1)
 	for i := range spoken.Samples {
 		spoken.Samples[i] *= levelWithOnlineVoice
 	}
-	return Speech{Sound: spoken.Samples, Rate: spoken.SampleRate}, nil
+	return voice.Speech{Sound: spoken.Samples, Rate: spoken.SampleRate}, nil
 }
 
 func (v *Voice) Close() { sherpa.DeleteOfflineTts(v.model) }

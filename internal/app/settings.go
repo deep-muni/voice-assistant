@@ -63,7 +63,7 @@ type voiceSettings struct {
 	StaysAwakeSeconds int      `toml:"stays_awake_seconds"`
 	Models            string   `toml:"models"`
 	Online            string   `toml:"online"`
-	Python            string   `toml:"python"`
+	OnlineReader      []string `toml:"online_reader"`
 	LogWords          bool     `toml:"log_words"`
 	ShowWords         bool     `toml:"show_words"`
 	NotCalls          []string `toml:"not_calls"`

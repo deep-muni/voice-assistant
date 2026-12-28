@@ -11,6 +11,8 @@ import (
 	"os/exec"
 	"sync"
 	"time"
+
+	"github.com/deep-muni/voice-assistant/internal/core/voice"
 )
 
 const (
@@ -22,6 +24,7 @@ const (
 // OnlineVoice reads text aloud with a service on the internet, through a small program that keeps running.
 // The program gets one line of JSON for each text and answers with one line.
 type OnlineVoice struct {
+	folder  string
 	command []string
 
 	mu      sync.Mutex
@@ -40,13 +43,16 @@ type readAloud struct {
 	Error string `json:"error"`
 }
 
-func NewOnlineVoice(command ...string) *OnlineVoice { return &OnlineVoice{command: command} }
+// NewOnlineVoice takes the program that reads aloud and what it is started with. Relative paths begin at the folder.
+func NewOnlineVoice(folder string, command ...string) *OnlineVoice {
+	return &OnlineVoice{folder: folder, command: command}
+}
 
-func (v *OnlineVoice) Speak(ctx context.Context, text string) (Speech, error) {
+func (v *OnlineVoice) Speak(ctx context.Context, text string) (voice.Speech, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if err := v.start(); err != nil {
-		return Speech{}, fmt.Errorf("start the online voice: %w", err)
+		return voice.Speech{}, fmt.Errorf("start the online voice: %w", err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, onlinePatience)
 	defer cancel()
@@ -59,7 +65,7 @@ func (v *OnlineVoice) Speak(ctx context.Context, text string) (Speech, error) {
 	}
 	if err != nil {
 		v.stop()
-		return Speech{}, fmt.Errorf("online voice: %w", err)
+		return voice.Speech{}, fmt.Errorf("online voice: %w", err)
 	}
 	return answer.speech()
 }
@@ -75,6 +81,7 @@ func (v *OnlineVoice) start() error {
 		return nil
 	}
 	command := exec.Command(v.command[0], v.command[1:]...)
+	command.Dir = v.folder
 	input, err := command.StdinPipe()
 	if err != nil {
 		return err
@@ -108,20 +115,20 @@ func (r *reader) ask(text string) (readAloud, error) {
 	return answer, r.answers.Decode(&answer)
 }
 
-func (a readAloud) speech() (Speech, error) {
+func (a readAloud) speech() (voice.Speech, error) {
 	if a.Error != "" {
-		return Speech{}, fmt.Errorf("online voice: %s", a.Error)
+		return voice.Speech{}, fmt.Errorf("online voice: %s", a.Error)
 	}
 	raw, err := base64.StdEncoding.DecodeString(a.Sound)
 	if err != nil {
-		return Speech{}, fmt.Errorf("online voice: %w", err)
+		return voice.Speech{}, fmt.Errorf("online voice: %w", err)
 	}
 	if a.Rate <= 0 || len(raw) < 2 {
-		return Speech{}, errors.New("online voice: it sent no sound")
+		return voice.Speech{}, errors.New("online voice: it sent no sound")
 	}
 	sound := make([]float32, len(raw)/2)
 	for i := range sound {
 		sound[i] = float32(int16(binary.LittleEndian.Uint16(raw[2*i:]))) / loudest
 	}
-	return Speech{Sound: sound, Rate: a.Rate}, nil
+	return voice.Speech{Sound: sound, Rate: a.Rate}, nil
 }
