@@ -2,19 +2,34 @@
 # Everything that has to pass before a commit. Parts that don't need each other run at the same time.
 set -e
 cd "$(dirname "$(dirname "$(readlink -f "$0")")")"
+least_covered=85
 said=$(mktemp -d)
 trap 'rm -rf "$said"' EXIT
 
 formatting() { test -z "$(gofmt -l cmd internal)" || { gofmt -l cmd internal; return 1; }; }
 suspicious() { go vet ./... && go tool staticcheck ./...; }
 tests() { go test -race ./...; }
+# Apart from the tests above, because looking for races makes counting many times slower.
+coverage() {
+  go test -coverpkg=./internal/... -coverprofile="$said/covered" ./... || return 1
+  covered=$(go tool cover -func="$said/covered" | awk '/^total:/ { print int($3) }')
+  echo "The tests run $covered% of the code; it has to be $least_covered% or more."
+  [ "$covered" -ge "$least_covered" ]
+}
+# Everything but sound and speech, which need a C compiler for each system, has to build for the others too.
+other_systems() {
+  portable=$(go list ./internal/core/... ./internal/adapters/... | grep -v '/adapters/\(sound\|speech\)$')
+  for system in darwin windows; do CGO_ENABLED=0 GOOS=$system go vet $portable || return 1; done
+}
+windows_part() { dotnet test platform/windows.tests -p:RestoreLockedMode=true --artifacts-path build/check --nologo -v quiet; }
 page() { node --test 'ui/*.test.js'; }
 old_version() {
   bin=.venv/bin
   $bin/ruff check jarvis tests checks && $bin/mypy && $bin/coverage run -m unittest discover tests && $bin/coverage report --fail-under=70
 }
 
-parts='formatting suspicious tests page old_version'
+parts='formatting suspicious tests coverage other_systems page old_version'
+if command -v dotnet > /dev/null; then parts="$parts windows_part"; else echo 'windows_part: SKIPPED, because the .NET SDK is missing'; fi
 for part in $parts; do
   ($part > "$said/$part" 2>&1 && touch "$said/$part.passed") &
 done

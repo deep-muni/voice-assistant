@@ -1,0 +1,48 @@
+{
+  "about": "What Jarvis and a desktop helper say to each other, one line of JSON each. The tests of both sides keep to these examples.",
+  "exchanges": [
+    { "request": { "id": 1, "action": "apps" }, "reply": { "id": 1, "apps": [{ "id": "notepad-id", "name": "Notepad" }] } },
+    { "request": { "id": 2, "action": "apps", "value": "fresh" }, "reply": { "id": 2, "apps": [] } },
+    { "request": { "id": 3, "action": "open", "app": "notepad-id" }, "reply": { "id": 3 } },
+    { "request": { "id": 4, "action": "browse", "value": "https://example.com/" }, "reply": { "id": 4 } },
+    {
+      "request": { "id": 5, "action": "windows" },
+      "reply": {
+        "id": 5,
+        "windows": [
+          { "id": 7, "title": "Shopping", "app": "notepad", "front": true, "minimised": false },
+          { "id": 8, "title": "zsh", "app": "WindowsTerminal", "kind": "terminal", "front": false, "minimised": true }
+        ]
+      }
+    },
+    { "request": { "id": 6, "action": "front", "window": 7 }, "reply": { "id": 6 } },
+    { "request": { "id": 7, "action": "arrange", "window": 7, "value": "left" }, "reply": { "id": 7 } },
+    { "request": { "id": 8, "action": "close", "window": 7 }, "reply": { "id": 8, "error": "That window is no longer open." } },
+    {
+      "request": { "id": 9, "action": "read", "window": 7 },
+      "reply": { "id": 9, "elements": [{ "number": 3, "kind": "field", "name": "Text editor", "value": "Milk", "state": "focused" }] }
+    },
+    { "request": { "id": 10, "action": "click", "window": 7, "value": "double", "element": 3, "expected": "Text editor", "points": [10, 20] }, "reply": { "id": 10 } },
+    { "request": { "id": 11, "action": "type", "window": 8, "value": "ls", "element": 3, "expected": "Text editor", "terminal": true }, "reply": { "id": 11 } },
+    { "request": { "id": 12, "action": "press", "window": 7, "value": "ctrl+n" }, "reply": { "id": 12 } },
+    { "request": { "id": 13, "action": "drag", "window": 7, "element": 3, "expected": "Text editor", "points": [1, 2, 3, 4] }, "reply": { "id": 13, "appeared": true } },
+    { "request": { "id": 14, "action": "scroll", "window": 7, "value": "down", "element": 3 }, "reply": { "id": 14 } },
+    { "request": { "id": 15, "action": "wallpaper" }, "reply": { "id": 15 } },
+    { "request": { "id": 16, "action": "desktop", "value": "next" }, "reply": { "id": 16 } },
+    { "request": { "id": 17, "action": "volume", "value": "up" }, "reply": { "id": 17, "volume": 40 } },
+    { "request": { "id": 18, "action": "microphone" }, "reply": { "id": 18, "microphoneUsers": ["Teams"] } },
+    { "request": { "id": 19, "action": "played", "value": "1500" }, "reply": { "id": 19, "played": "AAAAQADA" } },
+    {
+      "request": { "id": 20, "action": "picture", "window": 7 },
+      "reply": {
+        "id": 20,
+        "picture": {
+          "width": 2,
+          "height": 1,
+          "pixels": "eJz7zwAE/wEG/wH/",
+          "texts": [{ "text": "Milk", "isSecret": false, "left": 0, "top": 0, "right": 1, "bottom": 1 }]
+        }
+      }
+    }
+  ]
+}

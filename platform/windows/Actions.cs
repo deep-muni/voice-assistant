@@ -26,6 +26,8 @@ internal static class Actions
         ["volume"] = request => new Reply { Volume = Sound.Change(request.Value) },
     };
 
+    public static bool Exists(string action) => Known.ContainsKey(action);
+
     public static Reply Run(Request request) =>
         Known.TryGetValue(request.Action, out var action)
             ? action(request)

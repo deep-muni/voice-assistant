@@ -63,7 +63,7 @@ build/jarvis/jarvis                                        # keep typing request
 build/jarvis/jarvis -test-models                           # try the AI models in jarvis.toml
 ```
 
-What it can do: open apps and websites; search the web, YouTube and more, also for the weather and news; bring forward, arrange, minimise and maximise windows; switch desktops; change the volume; tell the time and date. Anything else needs an AI model.
+What it can do: open apps and websites; search the websites in `jarvis.toml`, also for the weather and news; bring forward, arrange, minimise and maximise windows; switch desktops; change the volume; tell the time and date. Anything else needs an AI model.
 
 **The AI models** are tried in the order set under `[jobs]` in `jarvis.toml`; the next one answers when one can't.
 
@@ -98,7 +98,7 @@ It usually replies in 2 to 3 seconds, and the first time later. It is a small mo
 - **Videos and music**: what your own speakers play is not taken for you, even when somebody in a video says “Jarvis”. Windows tells Jarvis what was played in the last half minute; it is kept in memory only, turned into words on this computer, and compared with what the microphone heard. You can talk over a video. While something plays, Jarvis finishes its sentence instead of stopping when it hears a voice; press Stop to end it.
 - **Your yes**: looking something up, reading files and reading through your programs need no permission; looking into files that usually hold passwords or keys does. Everything else, such as most commands, a Claude Code task or a change through one of your programs, is shown exactly first and only happens after you say “yes” or press Yes; no answer in 45 seconds means no. Jarvis itself warns when a command looks drastic, such as deleting, stopping, pushing or deploying, and refuses to wipe a disk or a whole home or system folder. Passwords, keys and tokens are never asked for, and hidden when they turn up in an answer.
 - **Your own settings**: put names of organisations and projects in `jarvis.local.toml` beside `jarvis.toml`, under `notes`. Git ignores that file. Run `bin/build` after a change.
-- **Working in apps**: Jarvis can read an open window, click, type, press keys, scroll and draw, so "what does this page say?", "draw a house in Paint" or "type npm test in the terminal" need no code of their own. It reads through the interface Windows has for screen readers, takes no pictures, and sends what it read to the AI model with passwords, keys and card numbers hidden. It asks before it sends, deletes, pays or confirms something, never types passwords, and never looks into the apps in `never_look_into`. In a terminal, a line that only looks something up runs at once, and every other line runs after your yes. `hands = false` turns all of this off.
+- **Working in apps**: Jarvis can read an open window, click, type, press keys, scroll and draw, so "what does this page say?", "draw a house in Paint" or "type npm test in the terminal" need no code of their own. It reads through the interface Windows has for screen readers and sends what it read to the AI model with passwords, keys and card numbers hidden. Where words are not enough, such as for a drawing, it looks at a picture of that one window with the same things blacked out, and keeps none. It asks before it sends, deletes, pays or confirms something, never types passwords, and never looks into the apps in `never_look_into`. In a terminal, a line that only looks something up runs at once, and every other line runs after your yes. `hands = false` turns all of this off.
 - **Words on the screen**: the orb tells by its colour what goes on. Words appear when Jarvis needs your yes or when you typed; `show_words = true` shows them always.
 - **Log**: `build/jarvis/jarvis.log` holds what you asked, what Jarvis answered, how long it took, and every failure or crash. It stays on this computer, and only you can read it. When Jarvis starts and it is over 5 MB, a new one begins and one old one is kept. Set `log_words = false` in `jarvis.toml` to leave the words out. To follow it: `tail -f build/jarvis/jarvis.log`.
 - **No exe is added to Windows**: Microsoft's own `dotnet` runs a small package from this folder. WebView2 keeps its files in `%LOCALAPPDATA%\VoiceAssistant`.
@@ -126,11 +126,30 @@ Jarvis is built as ports and adapters (hexagonal architecture). The core decides
 | `platform` | What differs between operating systems |
 | `process` | Runs programs, for the other adapters |
 
-`internal/app` puts it all together with the settings from `jarvis.toml`. `platform/windows` holds the helper and the window for Windows, in C#, and `ui` the page in the window (`ui/preview.html` shows every state through a local web server). `jarvis/audio/online_voice_server.py` reaches the online voice and is shared with the Python version.
+`internal/app` puts it all together with the settings from `jarvis.toml`. Names of apps, websites, models and programs are settings, never code. `platform/windows` holds the helper and the window for Windows, in C#, and `ui` the page in the window (`ui/preview.html` shows every state through a local web server). `jarvis/audio/online_voice_server.py` reaches the online voice and is shared with the Python version.
+
+**To add something**, no other part has to change:
+
+| To add | Do this | What tests it |
+|---|---|---|
+| An AI model, website, program or MCP server | Name it in `jarvis.toml` | `jarvis -test-models` for models |
+| Another kind of connection to AI models | A `Model` in `adapters/llm`, listed in `connections` | `core/models/modelstest`, the same for each kind |
+| Another ability | A `tools.Box` in its own adapter, added in `app/toolkit.go` | `core/tools/toolstest`, the same for each box |
+| Another operating system | Its entry in `adapters/platform`, and a desktop helper that speaks the messages in `platform/protocol.json` | Those examples, which both sides are tested against |
+
+### Where it runs
+
+| System | Typing, AI models, programs | Screen, window and voice |
+|---|---|---|
+| Windows with WSL | Yes | Yes |
+| Windows alone | Compiles, except sound and speech; never tried | The helper is the same, but nothing builds it there yet |
+| Linux, macOS | Linux: tested without a screen. macOS: compiles, except sound and speech; never tried | Not yet: they need a desktop helper |
+
+Without a desktop helper Jarvis still starts, and says so when something needs the screen.
 
 ## Check
 
 ```sh
-bin/check                               # lint, types, tests and coverage; also runs on GitHub for every push
+bin/check                               # format, lint, tests, coverage, other systems and the Windows part; also on GitHub for every push
 .venv/bin/python checks/hearing.py      # hearing, with generated voices; takes minutes
 ```
