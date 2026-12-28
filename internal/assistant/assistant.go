@@ -18,9 +18,6 @@ const (
 	mostRemembered = 10
 	mostSteps      = 5
 
-	instructions = `You are Jarvis, a voice assistant on the user's computer. Your words are spoken aloud: answer in one or two short plain sentences, without lists or symbols.
-Answer questions from what you know. When the user wants something done on the computer, call the tools until every part of the request is done. Never claim to have done something you have no tool for; say that you can't do it yet.`
-
 	cannotDoIt    = "Sorry, I can't do that yet."
 	cannotFindIt  = "Sorry, I couldn't find that on this computer."
 	somethingWent = "Sorry, that didn't work. "
@@ -56,6 +53,14 @@ func (a *Assistant) Answer(ctx context.Context, request string) Reply {
 	reply := a.handle(ctx, request)
 	a.remember(models.Assistant, reply.Text)
 	return reply
+}
+
+// GetReady lets the model load and read its instructions, so the first request does not wait for that.
+func (a *Assistant) GetReady(ctx context.Context) {
+	greeting := append(a.examples(), models.Message{From: models.User, Text: "Hello"})
+	if _, err := a.model.Ask(ctx, models.Question{Instructions: a.instructions(), Conversation: greeting, Tools: tools()}); err != nil {
+		slog.Warn("the AI model is not ready", "error", err)
+	}
 }
 
 func (a *Assistant) handle(ctx context.Context, request string) Reply {
@@ -104,7 +109,7 @@ func (a *Assistant) do(ctx context.Context, command commands.Command) (string, e
 // askModel lets the model take one step after another, telling it how each went, until it has no more to ask for.
 // Without a model, it answers with otherwise.
 func (a *Assistant) askModel(ctx context.Context, otherwise string) Reply {
-	conversation := slices.Clone(a.conversation)
+	conversation := slices.Concat(a.examples(), a.conversation)
 	var done steps
 	for len(done.calls) < mostSteps {
 		answer, err := a.model.Ask(ctx, models.Question{Instructions: a.instructions(), Conversation: conversation, Tools: tools()})
@@ -129,13 +134,6 @@ func (a *Assistant) askModel(ctx context.Context, otherwise string) Reply {
 		}
 	}
 	return a.reply(done.said, true)
-}
-
-func (a *Assistant) instructions() string {
-	if a.callsYou == "" {
-		return instructions
-	}
-	return instructions + "\nAddress the user as \"" + a.callsYou + "\", sparingly."
 }
 
 func (a *Assistant) carryOut(ctx context.Context, call models.Call) (string, error) {
@@ -173,6 +171,9 @@ func explain(err error) string {
 		return cannotFindIt
 	}
 	slog.Error("a step failed", "error", err)
+	if errors.Is(err, errMadeUp) {
+		return cannotDoIt
+	}
 	return somethingWent + err.Error()
 }
 

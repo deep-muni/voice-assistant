@@ -59,6 +59,13 @@ func TestAModelCanAskForSomethingToBeDone(t *testing.T) {
 	}
 }
 
+func TestACallWrittenAsTextIsStillACall(t *testing.T) {
+	answer, err := ask(t, serviceSaying(t, 200, `{"choices":[{"message":{"content":"{\"name\": \"switch_desktop\", \"arguments\": {\"direction\":\"next\"}}"}}]}`, nil, nil))
+	if err != nil || answer.Text != "" || len(answer.Calls) != 1 || answer.Calls[0].Tool != "switch_desktop" || string(answer.Calls[0].Arguments) != `{"direction":"next"}` {
+		t.Errorf("got %+v, %v", answer, err)
+	}
+}
+
 func TestTheModelIsToldHowItsRequestWent(t *testing.T) {
 	var sent chatRequest
 	model := newOpenAIStyle(serviceSaying(t, 200, hello, nil, &sent))
@@ -86,6 +93,17 @@ func TestAKeyIsSentOnlyWhenTheModelHasOne(t *testing.T) {
 	setting.KeyVariable = "JARVIS_TEST_KEY"
 	if _, err := ask(t, setting); err != nil || seen.Header.Get("Authorization") != "Bearer abc" {
 		t.Errorf("sent %q, %v", seen.Header.Get("Authorization"), err)
+	}
+}
+
+func TestAModelIsToldHowMuchToThinkOnlyWhenItIsSet(t *testing.T) {
+	for _, reasoning := range []string{"", "none"} {
+		var sent chatRequest
+		setting := serviceSaying(t, 200, hello, nil, &sent)
+		setting.Reasoning = reasoning
+		if _, err := ask(t, setting); err != nil || sent.Reasoning != reasoning {
+			t.Errorf("sent %q, want %q, %v", sent.Reasoning, reasoning, err)
+		}
 	}
 }
 

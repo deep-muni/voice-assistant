@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -139,7 +140,7 @@ func TestWhatAModelMakesUpIsRefused(t *testing.T) {
 	for _, invention := range inventions {
 		pc := &screen{}
 		said := New(pc, asksFor(invention), quarterPastNine, "").Answer(context.Background(), "surprise me").Text
-		if !strings.HasPrefix(said, somethingWent) || len(pc.done) > 0 {
+		if said != cannotDoIt || len(pc.done) > 0 {
 			t.Errorf("%s: said %q, did %+v", invention.Tool, said, pc.done)
 		}
 	}
@@ -164,8 +165,23 @@ func TestAFollowUpCanReferToAnEarlierCommand(t *testing.T) {
 	jarvis := New(&screen{apps: []string{"notepad"}}, model, quarterPastNine, "")
 	jarvis.Answer(context.Background(), "open notepad")
 	jarvis.Answer(context.Background(), "now make that one bigger please, thanks")
-	if told := model.asked[0].Conversation; len(told) != 3 || told[0].Text != "open notepad" {
+	if told := model.asked[0].Conversation[len(jarvis.examples()):]; len(told) != 3 || told[0].Text != "open notepad" {
 		t.Errorf("the model was told %+v", told)
+	}
+}
+
+func TestGettingReadySendsWhatEveryRequestStartsWith(t *testing.T) {
+	model := says("Hello, sir.")
+	jarvis := New(&screen{}, model, quarterPastNine, "sir")
+	jarvis.GetReady(t.Context())
+	jarvis.Answer(t.Context(), "why is the sky blue")
+	ready, asked := model.asked[0], model.asked[1]
+	same := len(jarvis.examples())
+	if ready.Instructions != asked.Instructions || !reflect.DeepEqual(ready.Conversation[:same], asked.Conversation[:same]) {
+		t.Error("the model has to read its instructions again")
+	}
+	if len(asked.Conversation) != same+1 {
+		t.Errorf("getting ready became part of the conversation: %+v", asked.Conversation[same:])
 	}
 }
 
@@ -183,7 +199,7 @@ func TestOnlyTheLatestPartOfALongConversationIsSent(t *testing.T) {
 	for i := range mostRemembered + 5 {
 		jarvis.Answer(context.Background(), fmt.Sprintf("tell me about number %d", i))
 	}
-	last := model.asked[len(model.asked)-1].Conversation
+	last := model.asked[len(model.asked)-1].Conversation[len(jarvis.examples()):]
 	if len(last) != mostRemembered || !strings.HasSuffix(last[len(last)-1].Text, "14") {
 		t.Errorf("sent %d messages, ending with %+v", len(last), last[len(last)-1])
 	}

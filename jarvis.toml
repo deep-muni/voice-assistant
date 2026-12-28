@@ -11,7 +11,11 @@ calls_you = "sir"
 [models.laptop]
 type = "openai"
 address = "http://127.0.0.1:11434/v1"
-model = "qwen3.5:2b"
+model = "qwen3:1.7b"
+# Answers come much sooner when the model does not think first.
+reasoning = "none"
+# At 0 a small model makes the fewest mistakes.
+temperature = 0
 timeout_seconds = 60
 
 # For each job, the models to try in order. An empty list means no AI.
@@ -23,6 +27,11 @@ conversation = ["laptop"]
 "vs code" = "Visual Studio Code"
 "explorer" = "File Explorer"
 "files" = "File Explorer"
+"email" = "Outlook"
+"mail" = "Outlook"
+"spreadsheet" = "Excel"
+"presentation" = "PowerPoint"
+"browser" = "Google Chrome"
 
 # Websites you can open by name, such as "open youtube". What you search for goes at the end of the search address.
 [websites]

@@ -54,6 +54,7 @@ func converseAloud(ctx context.Context, settings voiceSettings, greeting string,
 	session.voice = conversation
 	// The answer to its name alone should come at once.
 	go func() { _, _ = reader.Speak(ctx, greeting) }()
+	go jarvis.GetReady(ctx)
 	closed := make(chan error, 1)
 	go func() {
 		defer cancel()

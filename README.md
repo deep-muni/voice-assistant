@@ -63,7 +63,25 @@ build/jarvis/jarvis                                        # keep typing request
 build/jarvis/jarvis -test-models                           # try the AI models in jarvis.toml
 ```
 
-What it can do: open apps; bring forward, arrange, minimise and maximise windows; switch desktops; change the volume; tell the time and date. Anything else needs an AI model, set in `jarvis.toml`.
+What it can do: open apps and websites; search the web, YouTube and more, also for the weather and news; bring forward, arrange, minimise and maximise windows; switch desktops; change the volume; tell the time and date. Anything else needs an AI model.
+
+**The AI model** runs on this computer in Docker, without an account, and only this computer can reach it. It takes about 2 GB of memory. To set it up once:
+
+```sh
+docker compose up -d                                      # start it now, and whenever Docker starts
+docker compose exec models ollama pull qwen3:1.7b         # download the model, 1.4 GB
+```
+
+If the download hardly moves, run the pull once with the computer's own network instead:
+
+```sh
+docker run -d --rm --name jarvis-download --network host -e OLLAMA_HOST=127.0.0.1:11435 -v jarvis_models:/root/.ollama ollama/ollama:0.40.26
+docker exec jarvis-download ollama pull qwen3:1.7b && docker stop jarvis-download
+```
+
+Answers usually take 2 to 3 seconds, and the first one longer. It is a small model: it sometimes picks the wrong action or gets a fact wrong.
+
+`docker compose down` stops it, and `docker compose down --volumes` also deletes the model. `jarvis.toml` sets which model is used, and can name others, also online ones.
 
 - **The window** shows what Jarvis hears and does. When idle it is only the orb; point at it to type. The orb shows what it is doing: blue while it listens, violet while it thinks, green while it speaks. Drag the orb to any place on any screen, and it stays there; the arrow keys move it too. Press the orb to talk without its name, Stop to end what it is doing, and the number, which appears only while there is work, for the list of what is being done and what waits. It needs Microsoft's WebView2, which comes with Windows 11.
 - **Talking**: say “Jarvis” and what you want. After an answer you have a few seconds to go on without the name; otherwise it reacts to nothing but its name. Talk over it to interrupt it, and say “stop”, “thank you” or “stand by” to end the conversation. `calls_you` in `jarvis.toml` sets how it addresses you.

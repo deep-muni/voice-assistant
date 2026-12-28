@@ -24,10 +24,12 @@ func newOpenAIStyle(setting Setting) *openAIStyle {
 }
 
 type chatRequest struct {
-	Model     string        `json:"model"`
-	Messages  []chatMessage `json:"messages"`
-	Tools     []chatTool    `json:"tools,omitempty"`
-	MaxTokens int           `json:"max_tokens"`
+	Model       string        `json:"model"`
+	Messages    []chatMessage `json:"messages"`
+	Tools       []chatTool    `json:"tools,omitempty"`
+	MaxTokens   int           `json:"max_tokens"`
+	Reasoning   string        `json:"reasoning_effort,omitempty"`
+	Temperature *float64      `json:"temperature,omitempty"`
 }
 
 type chatMessage struct {
@@ -99,7 +101,7 @@ func (o *openAIStyle) request(question Question) chatRequest {
 	for i, tool := range question.Tools {
 		tools[i] = chatTool{Type: "function", Function: chatFunction(tool)}
 	}
-	return chatRequest{Model: o.setting.Model, Messages: messages, Tools: tools, MaxTokens: o.setting.answerTokens()}
+	return chatRequest{Model: o.setting.Model, Messages: messages, Tools: tools, MaxTokens: o.setting.answerTokens(), Reasoning: o.setting.Reasoning, Temperature: o.setting.Temperature}
 }
 
 func written(calls []Call) []chatCall {
@@ -123,8 +125,23 @@ func readAnswer(body io.Reader) (Answer, error) {
 	for _, call := range message.ToolCalls {
 		answer.Calls = append(answer.Calls, Call{ID: call.ID, Tool: call.Function.Name, Arguments: json.RawMessage(call.Function.Arguments)})
 	}
+	if call, isCall := writtenOut(answer.Text); isCall && len(answer.Calls) == 0 {
+		return Answer{Calls: []Call{call}}, nil
+	}
 	if answer.Text == "" && len(answer.Calls) == 0 {
 		return Answer{}, errors.New("the model's answer was empty")
 	}
 	return answer, nil
+}
+
+// writtenOut reads a call that a small model wrote as its answer, instead of making it.
+func writtenOut(text string) (Call, bool) {
+	var call struct {
+		Name      string          `json:"name"`
+		Arguments json.RawMessage `json:"arguments"`
+	}
+	if json.Unmarshal([]byte(text), &call) != nil || call.Name == "" || len(call.Arguments) == 0 {
+		return Call{}, false
+	}
+	return Call{ID: "written", Tool: call.Name, Arguments: call.Arguments}, true
 }

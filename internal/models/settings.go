@@ -19,6 +19,10 @@ type Setting struct {
 	KeyVariable     string `toml:"key_variable"`
 	TimeoutSeconds  int    `toml:"timeout_seconds"`
 	MaxAnswerTokens int    `toml:"max_answer_tokens"`
+	// Reasoning is how much the model thinks before it answers. Not every service knows it, so it is sent only when set.
+	Reasoning string `toml:"reasoning"`
+	// Temperature is how freely the model words and chooses things. The service decides when it is not set.
+	Temperature *float64 `toml:"temperature"`
 }
 
 // To support another kind of connection, write a Model for it and add it here.
