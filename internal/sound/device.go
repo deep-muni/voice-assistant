@@ -1,0 +1,91 @@
+package sound
+
+import (
+	"context"
+	"encoding/binary"
+	"fmt"
+	"math"
+	"sync"
+	"time"
+
+	"github.com/gen2brain/malgo"
+)
+
+const (
+	bytesPerSample = 4
+	chunkLength    = 100 // milliseconds
+	// The last samples are still on their way to the speakers when the final piece has been handed over.
+	fadeOut = 200 * time.Millisecond
+)
+
+func record(rate int, deliver func([]float32)) (func(), error) {
+	settings := malgo.DefaultDeviceConfig(malgo.Capture)
+	settings.Capture.Format, settings.Capture.Channels = malgo.FormatF32, 1
+	settings.SampleRate, settings.PeriodSizeInMilliseconds = uint32(rate), chunkLength
+	return start(settings, func(_, input []byte, _ uint32) { deliver(samples(input)) })
+}
+
+// Play returns when the sound has been heard, or at once when ctx ends.
+func Play(ctx context.Context, sound []float32, rate int) error {
+	settings := malgo.DefaultDeviceConfig(malgo.Playback)
+	settings.Playback.Format, settings.Playback.Channels = malgo.FormatF32, 1
+	settings.SampleRate = uint32(rate)
+	played, finish := make(chan struct{}), sync.Once{}
+	stop, err := start(settings, func(output, _ []byte, _ uint32) {
+		count := min(len(sound), len(output)/bytesPerSample)
+		for i, sample := range sound[:count] {
+			binary.LittleEndian.PutUint32(output[i*bytesPerSample:], math.Float32bits(sample))
+		}
+		if sound = sound[count:]; len(sound) == 0 {
+			finish.Do(func() { close(played) })
+		}
+	})
+	if err != nil {
+		return err
+	}
+	defer stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-played:
+	}
+	select {
+	case <-ctx.Done():
+	case <-time.After(fadeOut):
+	}
+	return nil
+}
+
+func start(settings malgo.DeviceConfig, exchange malgo.DataProc) (stop func(), err error) {
+	system, err := malgo.InitContext(nil, malgo.ContextConfig{}, nil)
+	if err != nil {
+		return nil, fmt.Errorf("reach the sound system: %w", err)
+	}
+	release := func() {
+		// Nothing can be done when the sound system is already gone.
+		_ = system.Uninit()
+		system.Free()
+	}
+	device, err := malgo.InitDevice(system.Context, settings, malgo.DeviceCallbacks{Data: exchange})
+	if err != nil {
+		release()
+		return nil, fmt.Errorf("open the sound device: %w", err)
+	}
+	stop = func() {
+		device.Uninit()
+		release()
+	}
+	if err := device.Start(); err != nil {
+		stop()
+		return nil, fmt.Errorf("start the sound device: %w", err)
+	}
+	return stop, nil
+}
+
+func samples(raw []byte) []float32 {
+	converted := make([]float32, len(raw)/bytesPerSample)
+	for i := range converted {
+		converted[i] = math.Float32frombits(binary.LittleEndian.Uint32(raw[i*bytesPerSample:]))
+	}
+	return converted
+}
