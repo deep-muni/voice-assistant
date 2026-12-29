@@ -2,6 +2,7 @@ package assistant
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -49,5 +50,47 @@ func TestTheModelCanSendJarvisToStandBy(t *testing.T) {
 	}
 	if reply := New(&screen{}, says("Certainly."), quarterPastNine, World{CallsYou: "sir", Sites: sites}).Answer(t.Context(), "Tell me a joke"); reply.Rests {
 		t.Error("it went to rest by itself")
+	}
+}
+
+func TestNewsThatIsInWordsAlreadyNeedsNoModel(t *testing.T) {
+	model := says("Something else.")
+	jarvis := New(&screen{}, model, quarterPastNine, World{CallsYou: "sir", Sites: sites})
+	isTold := false
+	said := jarvis.Report(t.Context(), tools.News{Title: "Timer", Outcome: tools.Outcome{Said: "Your timer is up.", InWords: true, Told: func() { isTold = true }}})
+	if said != "Your timer is up, sir." || !isTold || len(model.asked) > 0 {
+		t.Errorf("said %q after asking %d times", said, len(model.asked))
+	}
+	if jarvis.Answer(t.Context(), "Why did you say that?"); model.asked[0].Conversation[0].Text != said {
+		t.Errorf("the model knows only %+v", model.asked[0].Conversation)
+	}
+}
+
+// bell is a box that can remind, unless it is broken.
+type bell struct {
+	restBox
+	isBroken bool
+	set      []string
+}
+
+func (b *bell) Remind(about, when string) tools.Result {
+	b.set = append(b.set, about+" "+when)
+	return tools.Result{Text: "It is set.", Failed: b.isBroken}
+}
+
+func TestAPlainReminderNeedsNoModel(t *testing.T) {
+	bell, model := &bell{}, &scripted{err: errors.New("offline")}
+	reply := New(&screen{}, model, quarterPastNine, World{Sites: sites}, bell).Answer(t.Context(), "remind me in 5 minutes to call Sam")
+	if !reply.Worked || !strings.HasSuffix(reply.Text, "It is set.") || !slices.Equal(bell.set, []string{"call sam 5m0s"}) {
+		t.Errorf("got %+v, set %q", reply, bell.set)
+	}
+}
+
+func TestAReminderThatCannotBeSetIsLeftToTheModel(t *testing.T) {
+	for name, boxes := range map[string][]tools.Box{"none can remind": nil, "it fails": {&bell{isBroken: true}}} {
+		model := says("I can't remind you.")
+		if reply := New(&screen{}, model, quarterPastNine, World{Sites: sites}, boxes...).Answer(t.Context(), "set a timer for 5 minutes"); reply.Text != "I can't remind you." {
+			t.Errorf("%s: got %+v", name, reply)
+		}
 	}
 }

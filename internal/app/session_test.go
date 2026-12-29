@@ -195,6 +195,10 @@ func TestWhatGoesOnInTheBackgroundIsListed(t *testing.T) {
 		session := d.session()
 		session.showRunning([]tools.Running{{ID: "job1", Title: "start the server"}})
 		d.expect(t, screen.Idle, "", "doing start the server")
+		session.showRunning([]tools.Running{{ID: "job1", Title: "Timer", Due: time.Now()}})
+		if detail := d.shown.Work[0].Detail; !strings.HasPrefix(detail, "At ") {
+			t.Errorf("a timer shows %q", detail)
+		}
 		session.showRunning(nil)
 		d.expect(t, screen.Idle, "")
 	})
@@ -209,5 +213,14 @@ func TestASpokenAnswerIsNotWrittenUnlessAskedFor(t *testing.T) {
 		session.board.ShowsWords = true
 		session.answerAloud(t.Context(), "mute")
 		d.expect(t, screen.Succeeded, "Did mute.")
+	})
+}
+
+func TestAReminderIsSeenOnTimeEvenWhenItCantBeSaidYet(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var d desk
+		session := d.session()
+		session.tell(tools.News{Title: "Timer", Outcome: tools.Outcome{Said: "Your timer is up.", InWords: true}})
+		d.expect(t, screen.Succeeded, "Your timer is up.")
 	})
 }

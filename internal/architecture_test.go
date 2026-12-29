@@ -25,6 +25,7 @@ var coreUses = map[string][]string{
 	"core/memory":            {"core/models", "core/tools"},
 	"core/models/modelstest": {"core/models"},
 	"core/desktop":           {"core/commands", "core/models", "core/tools"},
+	"core/reminders":         {"core/models", "core/tools"},
 	"core/screen":            {"core/voice", "core/work"},
 	"core/tools":             {"core/models"},
 	"core/tools/toolstest":   {"core/models", "core/tools"},

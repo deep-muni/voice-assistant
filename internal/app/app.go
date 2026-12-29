@@ -77,6 +77,10 @@ func run(ctx context.Context, arguments []string, folder string, system platform
 		return err
 	}
 	defer screen.close()
+	if chosen.request != "" {
+		// Jarvis ends after the answer, so it would tell nobody.
+		settings.Tools.Reminders = false
+	}
 	handsWith := func(accounts []tools.Account) *desktop.Hands { return screen.hands(settings, accounts) }
 	kit, err := openToolkit(settings, handsWith, system.ShowInTerminal)
 	if err != nil {
@@ -94,7 +98,7 @@ func run(ctx context.Context, arguments []string, folder string, system platform
 		fmt.Fprintln(out, jarvis.Answer(ctx, chosen.request).Text)
 		return nil
 	default:
-		return converseTyping(ctx, jarvis, in, out)
+		return converseTyping(ctx, jarvis, kit.background, in, out)
 	}
 }
 

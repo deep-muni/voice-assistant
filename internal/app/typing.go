@@ -5,19 +5,30 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"strings"
 
 	"github.com/deep-muni/voice-assistant/internal/core/assistant"
+	"github.com/deep-muni/voice-assistant/internal/core/tools"
 )
 
-func converseTyping(ctx context.Context, jarvis *assistant.Assistant, in io.Reader, out io.Writer) error {
+func converseTyping(ctx context.Context, jarvis *assistant.Assistant, jobs *tools.Background, in io.Reader, out io.Writer) error {
 	fmt.Fprintln(out, `Type what you want, such as "open notepad". Ctrl+C ends.`)
-	requests := typed(ctx, in)
+	requests, news := typed(ctx, in), make(chan tools.News, mostNews)
+	jobs.Watch(func([]tools.Running) {}, func(each tools.News) {
+		select {
+		case news <- each:
+		default:
+			slog.Warn("too much news to tell")
+		}
+	})
 	for {
 		fmt.Fprint(out, "> ")
 		select {
 		case <-ctx.Done():
 			return nil
+		case each := <-news:
+			fmt.Fprintln(out, "\n"+jarvis.Report(ctx, each))
 		case request, open := <-requests:
 			if !open {
 				return nil

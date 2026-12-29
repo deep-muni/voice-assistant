@@ -17,6 +17,7 @@ import (
 	"github.com/deep-muni/voice-assistant/internal/adapters/programs"
 	"github.com/deep-muni/voice-assistant/internal/core/desktop"
 	"github.com/deep-muni/voice-assistant/internal/core/memory"
+	"github.com/deep-muni/voice-assistant/internal/core/reminders"
 	"github.com/deep-muni/voice-assistant/internal/core/tools"
 )
 
@@ -28,8 +29,10 @@ type toolkit struct {
 	hands      *desktop.Hands
 	claudeCode *claudecode.ClaudeCode
 	// memory is nil when Jarvis may not remember.
-	memory  *memory.Memory
-	allowed toolSettings
+	memory *memory.Memory
+	// reminders is nil when Jarvis may not set any.
+	reminders *reminders.Reminders
+	allowed   toolSettings
 	// showInTerminal opens a terminal with a command line in it.
 	showInTerminal func(commandLine []string) error
 }
@@ -53,17 +56,29 @@ func openToolkit(settings settings, handsWith func(accounts []tools.Account) *de
 	}
 	kit.hands = handsWith(kit.accounts())
 	kit.claudeCode = claudecode.NewClaudeCode(kit.background)
-	if settings.Tools.Memory {
-		folder, err := os.UserConfigDir()
-		if err != nil {
-			return nil, fmt.Errorf("find a place to remember things: %w", err)
-		}
-		kit.memory = memory.New(memoryfile.New(filepath.Join(folder, "jarvis", "memory.toml")), time.Now)
-		if kit.hands != nil {
-			kit.hands.TellWhatWasEntered(kit.memory.Entered)
+	return kit, kit.openFiles()
+}
+
+// openFiles gives it what lasts longer than one run of Jarvis.
+func (k *toolkit) openFiles() error {
+	if !k.allowed.Memory && !k.allowed.Reminders {
+		return nil
+	}
+	folder, err := os.UserConfigDir()
+	if err != nil {
+		return fmt.Errorf("find a place to remember things: %w", err)
+	}
+	folder = filepath.Join(folder, "jarvis")
+	if k.allowed.Memory {
+		k.memory = memory.New(memoryfile.New(filepath.Join(folder, "memory.toml")), time.Now)
+		if k.hands != nil {
+			k.hands.TellWhatWasEntered(k.memory.Entered)
 		}
 	}
-	return kit, nil
+	if k.allowed.Reminders {
+		k.reminders = reminders.New(memoryfile.NewReminders(filepath.Join(folder, "reminders.toml")), k.background, time.Now)
+	}
+	return nil
 }
 
 func (k *toolkit) accounts() []tools.Account {
@@ -91,7 +106,10 @@ func (k *toolkit) boxes() []tools.Box {
 	if k.allowed.ClaudeCode {
 		boxes = append(boxes, k.claudeCode)
 	}
-	if k.allowed.Commands || k.allowed.ClaudeCode {
+	if k.reminders != nil {
+		boxes = append(boxes, k.reminders)
+	}
+	if k.allowed.Commands || k.allowed.ClaudeCode || k.reminders != nil {
 		boxes = append(boxes, k.background)
 	}
 	for _, server := range k.servers {
@@ -111,6 +129,9 @@ func (k *toolkit) shell() *programs.Shell {
 // connect starts the MCP servers without waiting for them, because Jarvis is useful before they are ready.
 func (k *toolkit) connect(ctx context.Context) *sync.WaitGroup {
 	var all sync.WaitGroup
+	if k.reminders != nil {
+		k.reminders.Resume()
+	}
 	if k.allowed.ClaudeCode {
 		all.Go(func() { k.claudeCode.Resume(ctx) })
 	}

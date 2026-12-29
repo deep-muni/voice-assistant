@@ -214,9 +214,28 @@ func (a *Assistant) do(ctx context.Context, command commands.Command) (string, e
 		return "It's " + a.now().Format("3:04 PM") + ".", nil
 	case commands.TellDate:
 		return "It's " + a.now().Format("Monday, 2 January") + ".", nil
+	case commands.Remind:
+		return a.remind(command)
 	default:
 		return a.desktop.Do(ctx, command)
 	}
+}
+
+// reminding is a box that can tell the user something later.
+type reminding interface {
+	Remind(about, when string) tools.Result
+}
+
+func (a *Assistant) remind(command commands.Command) (string, error) {
+	for _, box := range a.boxes {
+		if reminds, can := box.(reminding); can {
+			// Why it failed is meant for a model, which can also tell the user what to do about it.
+			if result := reminds.Remind(command.Target, command.Value); !result.Failed {
+				return result.Text, nil
+			}
+		}
+	}
+	return "", commands.ErrNotHere
 }
 
 func (a *Assistant) question(conversation []models.Message) models.Question {
@@ -244,6 +263,14 @@ func (a *Assistant) clock() string {
 // Report words news about something in the background. No tools are offered, so nothing that it said can make Jarvis do
 // something.
 func (a *Assistant) Report(ctx context.Context, news tools.News) string {
+	if news.Told != nil {
+		defer news.Told()
+	}
+	if news.InWords {
+		text := a.reply(news.Said, true).Text
+		a.remember(models.Assistant, text)
+		return text
+	}
 	what := "has ended"
 	switch {
 	case news.GoesOn:

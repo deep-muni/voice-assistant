@@ -66,7 +66,8 @@ var namedNumbers = map[string]string{"one": "1", "two": "2", "three": "3", "four
 
 type rule struct {
 	wording *regexp.Regexp
-	build   func(words []string) Command
+	// build gives a command without a kind when the words fit but say something else.
+	build func(words []string) Command
 }
 
 var firstRules = []rule{
@@ -137,6 +138,9 @@ func (r *Reader) understandOne(sentence, it string) (Command, bool) {
 			continue
 		}
 		command := rule.build(words)
+		if command.Kind == "" {
+			continue
+		}
 		if command.Kind == SearchWeb && anotherAsk.MatchString(command.Target) {
 			return Command{}, false
 		}

@@ -52,6 +52,8 @@ claude_code = true
 # What you tell Jarvis to remember or never to do, and the commands that worked, so that it knows them next time. They are kept in
 # ~/.config/jarvis/memory.toml, where you can change them, and go to the AI model with your requests. Passwords and keys it recognises are never kept.
 memory = true
+# Timers, alarms and reminders. Those not due yet are kept in ~/.config/jarvis/reminders.toml. Jarvis only tells them while it runs.
+reminders = true
 
 # Command-line programs, with the account that is signed in there. Add a block for each one you use; one that is not installed is
 # left out by itself. What is named under reads changes nothing for others; the rest needs your yes, in a shell too, and what is named under never is always refused.

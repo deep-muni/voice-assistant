@@ -119,6 +119,9 @@ func (s *session) showRunning(commands []tools.Running) {
 	items := make([]work.Item, len(commands))
 	for i, each := range commands {
 		items[i] = work.Item{ID: each.ID, Status: work.Doing, Title: each.Title, Detail: work.Since(each.Since)}
+		if !each.Due.IsZero() {
+			items[i].Detail = work.Due(each.Due, time.Now())
+		}
 		if each.Waits {
 			items[i].Detail = "Waits for you"
 		}
@@ -128,6 +131,10 @@ func (s *session) showRunning(commands []tools.Running) {
 
 // tell lets the user know about something in the background.
 func (s *session) tell(news tools.News) {
+	if news.InWords {
+		// It is seen on time, also when it can't be said yet, such as during a call.
+		s.board.Result(news.Said, true)
+	}
 	select {
 	case s.news <- func(ctx context.Context) string { return s.report(ctx, news) }:
 	default:

@@ -56,6 +56,8 @@ type toolSettings struct {
 	Hands      bool `toml:"hands"`
 	// Memory lets Jarvis keep what the user tells it, and the commands that worked.
 	Memory bool `toml:"memory"`
+	// Reminders lets Jarvis set timers and reminders.
+	Reminders bool `toml:"reminders"`
 	// NeverLookInto names apps and websites that hold private messages or passwords.
 	NeverLookInto []string `toml:"never_look_into"`
 }

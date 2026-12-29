@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/deep-muni/voice-assistant/internal/adapters/platform"
 )
@@ -113,5 +115,45 @@ func TestJarvisStillKnowsAfterARestartWhatItWasTold(t *testing.T) {
 		if first := (*asked)[len(*asked)-1]; step.request != "never use tabs again" && strings.Contains(first, "- Never use tabs.") != step.knows {
 			t.Errorf("with memory %t it was asked %s", step.mayRemember, first)
 		}
+	}
+}
+
+func TestATimerThatWasDueMeanwhileIsToldAtTheNextStart(t *testing.T) {
+	home := t.TempDir()
+	for _, name := range []string{"HOME", "XDG_CONFIG_HOME", "AppData"} {
+		t.Setenv(name, home)
+	}
+	const allowed = "[tools]\nreminders = true\n"
+	if said, err := started(t, withoutScreen, allowed, "set a timer for 1 second\n"); err != nil || !strings.Contains(said, "Your timer for 1 second is running.") {
+		t.Fatalf("said %q, %v", said, err)
+	}
+	time.Sleep(time.Second)
+	folder := t.TempDir()
+	if err := os.WriteFile(filepath.Join(folder, "jarvis.toml"), []byte(allowed), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	keyboard, typing := io.Pipe()
+	screen, said := io.Pipe()
+	ended := make(chan error, 1)
+	go func() {
+		err := run(t.Context(), nil, folder, withoutScreen, keyboard, said)
+		ended <- errors.Join(err, said.Close())
+	}()
+	lines := bufio.NewScanner(screen)
+	for lines.Scan() {
+		if strings.Contains(lines.Text(), "Your timer for 1 second is up.") {
+			break
+		}
+	}
+	go func() { _, _ = io.Copy(io.Discard, screen) }()
+	typing.Close()
+	if err := <-ended; err != nil || !strings.Contains(lines.Text(), "is up") {
+		t.Errorf("said %q, %v", lines.Text(), err)
+	}
+}
+
+func TestJarvisSetsNoTimerWhenItEndsAfterTheAnswer(t *testing.T) {
+	if said, err := started(t, withoutScreen, "[tools]\nreminders = true\n", "", "set a timer for 1 minute"); err != nil || !strings.Contains(said, "I can't do that yet") {
+		t.Errorf("said %q, %v", said, err)
 	}
 }

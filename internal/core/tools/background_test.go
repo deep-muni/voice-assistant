@@ -184,3 +184,21 @@ func TestEveryJobIsLeftWhenJarvisEnds(t *testing.T) {
 func TestTheBackgroundKeepsToWhatEveryToolDoes(t *testing.T) {
 	toolstest.Check(t, toolstest.Watch())
 }
+
+func TestWhatHappenedBeforeAnybodyListenedIsToldAfterwards(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		background, job := tools.NewBackground(nil), &pretendJob{outcomes: make(chan tools.Outcome)}
+		background.Keep("try it", job, job.outcomes)
+		job.ends(tools.Outcome{Said: "It worked."})
+		later := &pretendJob{outcomes: make(chan tools.Outcome)}
+		background.KeepUntil(time.Now().Add(time.Hour), "later", later, later.outcomes)
+		synctest.Wait()
+		shown, told := make(chan []tools.Running, 1), make(chan tools.News, 1)
+		background.Watch(func(now []tools.Running) { shown <- now }, func(news tools.News) { told <- news })
+		if now, news := <-shown, <-told; len(now) != 1 || now[0].Title != "later" || now[0].Due.IsZero() || news.Said != "It worked." {
+			t.Errorf("shown %+v, told %+v", now, news)
+		}
+		background.Watch(func([]tools.Running) {}, func(tools.News) {})
+		later.ends(tools.Outcome{})
+	})
+}

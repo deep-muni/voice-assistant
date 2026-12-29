@@ -37,6 +37,10 @@ type Outcome struct {
 	Said string
 	// NeedsUser means that the job waits for the user and is not over.
 	NeedsUser bool
+	// InWords means that it is said in words for the user already, so no model has to find them.
+	InWords bool
+	// Told is called once the user is told, unless it is nil.
+	Told func()
 	// GoesOn means that the job said what was waited for and is not over.
 	GoesOn bool
 }
@@ -46,6 +50,8 @@ type Running struct {
 	ID    string
 	Title string
 	Since time.Time
+	// Due is when it tells the user something, or zero for other jobs.
+	Due time.Time
 	// Waits means that it can't go on without the user.
 	Waits bool
 }
@@ -65,6 +71,8 @@ type Background struct {
 	mu     sync.Mutex
 	kept   []*kept
 	lastID int
+	// early is the news from before anybody listened.
+	early []News
 }
 
 type kept struct {
@@ -78,14 +86,33 @@ type kept struct {
 
 // NewBackground takes how to show a command line in a terminal.
 func NewBackground(show func(commandLine []string) error) *Background {
-	return &Background{changed: func([]Running) {}, tell: func(News) {}, show: show}
+	return &Background{changed: func([]Running) {}, show: show}
 }
 
 // Watch tells changed which jobs go on, after every change, and tell about each outcome the user did not cause.
 func (b *Background) Watch(changed func([]Running), tell func(News)) {
 	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.changed, b.tell = changed, tell
+	early := b.early
+	b.changed, b.tell, b.early = changed, tell, nil
+	if len(b.kept) > 0 {
+		b.update()
+	}
+	b.mu.Unlock()
+	for _, news := range early {
+		tell(news)
+	}
+}
+
+func (b *Background) announce(news News) {
+	b.mu.Lock()
+	tell := b.tell
+	if tell == nil {
+		b.early = append(b.early, news)
+	}
+	b.mu.Unlock()
+	if tell != nil {
+		tell(news)
+	}
 }
 
 func (b *Background) Offers() []models.Tool {
@@ -152,6 +179,8 @@ func (b *Background) describe(each *kept) string {
 		state = "was stopped"
 	case !each.endedAt.IsZero():
 		state = "ended at " + each.endedAt.Format(time.Kitchen)
+	case !each.Due.IsZero():
+		state = "is due at " + each.Due.Local().Format("3:04 PM on Monday, 2 January") + ", which is in " + max(0, time.Until(each.Due)).Round(time.Second).String()
 	case each.Waits:
 		state = "waits for the user, who has to open it"
 	}
@@ -174,10 +203,20 @@ func (b *Background) Keep(title string, job Job, outcomes <-chan Outcome) (id st
 }
 
 func (b *Background) KeepSince(since time.Time, title string, job Job, outcomes <-chan Outcome) (id string) {
+	return b.keep(Running{Title: title, Since: since}, job, outcomes)
+}
+
+// KeepUntil is for a job that waits for a time.
+func (b *Background) KeepUntil(due time.Time, title string, job Job, outcomes <-chan Outcome) (id string) {
+	return b.keep(Running{Title: title, Since: time.Now(), Due: due}, job, outcomes)
+}
+
+func (b *Background) keep(running Running, job Job, outcomes <-chan Outcome) (id string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.lastID++
-	added := &kept{Running: Running{ID: fmt.Sprintf("job%d", b.lastID), Title: title, Since: since}, job: job}
+	running.ID = fmt.Sprintf("job%d", b.lastID)
+	added := &kept{Running: running, job: job}
 	b.kept = append(b.kept, added)
 	b.update()
 	go b.follow(added, outcomes)
@@ -189,10 +228,10 @@ func (b *Background) follow(added *kept, outcomes <-chan Outcome) {
 		b.mu.Lock()
 		added.outcome, added.Waits = outcome, outcome.NeedsUser
 		b.update()
-		isNews, tell := !added.isStopped, b.tell
+		isNews := !added.isStopped
 		b.mu.Unlock()
 		if isNews {
-			tell(News{Title: added.Title, Outcome: outcome})
+			b.announce(News{Title: added.Title, Outcome: outcome})
 		}
 	}
 	b.mu.Lock()

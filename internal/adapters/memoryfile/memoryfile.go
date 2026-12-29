@@ -1,4 +1,4 @@
-// Package memoryfile keeps what Jarvis remembers in a file that the user can read and change.
+// Package memoryfile keeps what Jarvis remembers, and what it reminds of, in files that the user can read and change.
 package memoryfile
 
 import (
@@ -64,7 +64,6 @@ func (f File) Read() (memory.Kept, error) {
 	return kept, nil
 }
 
-// Write puts a whole new file in place of the old one, so that a crash never leaves half of it. Only its owner may read it.
 func (f File) Write(kept memory.Kept) error {
 	var all written
 	for _, text := range kept.Notes {
@@ -73,15 +72,20 @@ func (f File) Write(kept memory.Kept) error {
 	for _, each := range kept.Commands {
 		all.Commands = append(all.Commands, command(each))
 	}
-	content := bytes.NewBufferString(heading)
+	return replace(f.path, heading, all)
+}
+
+// replace puts a whole new file in place of the old one, so that a crash never leaves half of it. Only its owner may read it.
+func replace(path, above string, all any) error {
+	content := bytes.NewBufferString(above)
 	if err := toml.NewEncoder(content).Encode(all); err != nil {
 		return err
 	}
-	folder := filepath.Dir(f.path)
+	folder := filepath.Dir(path)
 	if err := os.MkdirAll(folder, 0o700); err != nil {
 		return err
 	}
-	file, err := os.CreateTemp(folder, "memory-*.toml")
+	file, err := os.CreateTemp(folder, "jarvis-*.toml")
 	if err != nil {
 		return err
 	}
@@ -90,5 +94,5 @@ func (f File) Write(kept memory.Kept) error {
 	if err := errors.Join(err, file.Close()); err != nil {
 		return err
 	}
-	return os.Rename(file.Name(), f.path)
+	return os.Rename(file.Name(), path)
 }

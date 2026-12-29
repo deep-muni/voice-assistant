@@ -40,7 +40,7 @@ func IsAddress(name string) bool {
 type Reader struct{ rules []rule }
 
 func NewReader(sites Sites) *Reader {
-	return &Reader{rules: slices.Concat(firstRules, searching(sites), lastRules)}
+	return &Reader{rules: slices.Concat(remindingRules, firstRules, searching(sites), lastRules)}
 }
 
 func searching(sites Sites) []rule {
