@@ -94,7 +94,7 @@ func (b *Background) Offers() []models.Tool {
 	return []models.Tool{
 		{Name: checkJob, Demanding: true, Parameters: id, Description: "See how a job in the background is doing, or how it ended. Always use it when the user asks about one."},
 		{Name: stopJob, Demanding: true, Parameters: id, Description: "Stop a job in the background. To stop several, call it for each."},
-		{Name: showJob, Demanding: true, Parameters: id, Description: "Open a job in the background in a terminal, so the user sees what it does. This is how to open a Claude Code session that you started."},
+		{Name: showJob, Demanding: true, Parameters: id, Description: "Open a job in the background in a terminal, so the user sees what it does. This is how to open a session that you started."},
 		{Name: TellWhen, Demanding: true, Description: "Have the user told as soon as a job in the background gets somewhere while it goes on, such as a server that is up. The end of a job is told anyway.",
 			Parameters: Object(map[string]any{"id": job, "words": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "What it writes then, in several likely wordings, such as \"listening on\", \"successfully started\" and \"ready in\""}}, "id", "words")},
 	}

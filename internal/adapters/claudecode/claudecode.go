@@ -68,7 +68,7 @@ func (c *ClaudeCode) Offers() []models.Tool {
 	return []models.Tool{{
 		Name:        "start_claude_code",
 		Demanding:   true,
-		Description: "Give a task to Claude Code, which works on the code of a project by itself in the background. Use it for coding and for reviews of code or pull requests, and never start Claude Code in another way. Its name may be misheard, as in \"cloud code\" or \"clause session\".",
+		Description: "Give a task to Claude Code, which works on the code of a project by itself in the background. Use it for coding and for reviews of code or pull requests, and never start Claude Code in another way. To open the session it works in, show its job. Its name may be misheard, as in \"cloud code\" or \"clause session\".",
 		Parameters: tools.Object(map[string]any{
 			"task":    map[string]any{"type": "string", "description": "The whole task. Keep the way of working and every name the user gave, such as \"do an Anthara review of pull request 12\", because Claude Code knows what they mean"},
 			"folder":  map[string]any{"type": "string", "enum": slices.Sorted(maps.Keys(folders)), "description": "The project"},
