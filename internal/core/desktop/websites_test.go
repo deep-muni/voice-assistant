@@ -45,6 +45,16 @@ func TestAWebsiteIsOpenedByItsAddress(t *testing.T) {
 	expectBrowsed(t, pc, "https://bbc.com")
 }
 
+func TestTheNameOfAFileIsNoWebsite(t *testing.T) {
+	for _, name := range []string{"services.msc", "Notes.txt"} {
+		pc := office()
+		_, err := NewControl(pc, nil, sites).Do(t.Context(), commands.Command{Kind: commands.OpenApp, Target: name})
+		if !errors.Is(err, commands.ErrUnknownName) || len(pc.browsed) > 0 {
+			t.Errorf("%s: browsed %q, %v", name, pc.browsed, err)
+		}
+	}
+}
+
 func TestWhatIsSearchedForCannotChangeTheAddress(t *testing.T) {
 	pc := office()
 	do(t, pc, commands.Command{Kind: commands.SearchWeb, Target: "salt & pepper?x=1", Value: "google"})

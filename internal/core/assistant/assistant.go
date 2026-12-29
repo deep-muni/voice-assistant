@@ -2,6 +2,7 @@
 package assistant
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -146,11 +147,11 @@ func (a *Assistant) GetReady(ctx context.Context) {
 func (a *Assistant) handle(ctx context.Context, request string) Reply {
 	understood, certain := a.reader.Understand(request)
 	if !certain {
-		return a.askModel(ctx, cannotDoIt)
+		return a.askModel(ctx, cannotDoIt, nil)
 	}
 	if a.wasToldAbout(understood) {
 		// Unclear means that nothing was done, such as when no model answers.
-		if reply := a.askModel(ctx, cannotDoIt); !reply.Unclear {
+		if reply := a.askModel(ctx, cannotDoIt, nil); !reply.Unclear {
 			return reply
 		}
 	}
@@ -164,10 +165,10 @@ func (a *Assistant) follow(ctx context.Context, all []commands.Command, said []s
 		agreed = ""
 		result, err := a.do(ctx, command)
 		if errors.Is(err, commands.ErrUnknownName) {
-			return a.askModel(ctx, cannotFindIt, said...)
+			return a.askModel(ctx, cannotFindIt, err, said...)
 		}
 		if errors.Is(err, commands.ErrNotHere) {
-			return a.askModel(ctx, cannotDoIt, said...)
+			return a.askModel(ctx, cannotDoIt, nil, said...)
 		}
 		if needs, isQuestion := errors.AsType[tools.NeedsYes](err); isQuestion {
 			return a.ask(needs, func(ctx context.Context, agreed string) Reply { return a.follow(ctx, all[i:], said, agreed) })
@@ -222,9 +223,12 @@ func (a *Assistant) question(conversation []models.Message) models.Question {
 	return models.Question{Instructions: a.instructions(), Examples: a.examples(), Conversation: conversation, Tools: a.offers()}
 }
 
-// askModel takes what was already done for the request, so that only the rest is left.
-func (a *Assistant) askModel(ctx context.Context, otherwise string, done ...string) Reply {
+// askModel takes what failed and what was already done for the request, so that only the rest is left.
+func (a *Assistant) askModel(ctx context.Context, otherwise string, failed error, done ...string) Reply {
 	situation := a.clock() + a.glance(ctx)
+	if failed != nil {
+		situation += "\nAlready tried for this request: " + failed.Error() + "."
+	}
 	if len(done) > 0 {
 		situation += "\nAlready done for this request, so go on with the rest of it: " + strings.Join(done, " ")
 		otherwise = partOfTheWay + otherwise
@@ -271,9 +275,12 @@ func (a *Assistant) takeSteps(ctx context.Context, s *steps, agreed string) Repl
 			if needs, isQuestion := errors.AsType[tools.NeedsYes](err); isQuestion {
 				return a.ask(needs, func(ctx context.Context, agreed string) Reply { return a.takeSteps(ctx, s, agreed) })
 			}
+			if err != nil && ctx.Err() == nil && s.recover(call, err) {
+				continue
+			}
 			if err != nil {
-				reply := a.failure(explain(err), len(s.calls) > 0)
-				reply.Unclear = errors.Is(err, tools.ErrMadeUp) && len(s.calls) == 0
+				reply := a.failure(explain(err), s.isPartlyDone())
+				reply.Unclear = errors.Is(err, tools.ErrMadeUp) && !s.isPartlyDone()
 				return reply
 			}
 			s.add(call, result)
@@ -286,8 +293,8 @@ func (a *Assistant) takeSteps(ctx context.Context, s *steps, agreed string) Repl
 		answer, err := a.model.Ask(ctx, question)
 		if err != nil {
 			slog.Error("no answer to a request", "steps", len(s.calls), "error", err)
-			reply := a.failure(s.otherwise, len(s.calls) > 0)
-			reply.Unclear = len(s.calls) == 0
+			reply := a.failure(s.otherwise, s.isPartlyDone())
+			reply.Unclear = !s.isPartlyDone()
 			return reply
 		}
 		isOver := len(answer.Calls) == 0 || s.include(answer.Calls[0])
@@ -309,7 +316,7 @@ func (a *Assistant) takeSteps(ctx context.Context, s *steps, agreed string) Repl
 func (a *Assistant) conclude(s *steps, words string) Reply {
 	switch {
 	case words == "" && s.hasFailed:
-		return a.reply("I'm afraid that didn't work.", false)
+		return a.failure(cmp.Or(s.why, "I'm afraid that didn't work."), s.why != "" && s.isPartlyDone())
 	case isThinkingAloud(words):
 		return a.reply(lostTheThread, false)
 	case words != "":
@@ -389,11 +396,17 @@ type steps struct {
 	hasFollowed bool
 	// hasFailed means that nothing came of the latest step.
 	hasFailed bool
+	// failures counts the steps that could not be taken at all, and why tells the user about the latest.
+	failures int
+	why      string
 	// isReworded means that the model was already asked to say its answer in another way.
 	isReworded bool
 	// rests means that the user wants to be left alone afterwards.
 	rests bool
 }
+
+// isPartlyDone is true once a step was taken that did not fail.
+func (s *steps) isPartlyDone() bool { return len(s.calls) > s.failures }
 
 // missing tells the model what its last answer lacks, or is empty when it will do.
 func (s *steps) missing(answer models.Answer, isOver bool) string {
@@ -418,7 +431,7 @@ func (s *steps) add(call models.Call, result tools.Result) {
 	if !result.ForModel {
 		s.latest = result.Text
 	}
-	s.isLooking, s.hasFailed = result.Passing || result.Picture != nil, result.Failed
+	s.isLooking, s.hasFailed, s.why = result.Passing || result.Picture != nil, result.Failed, ""
 	s.hasSeen = s.hasSeen || s.isLooking || result.ForModel
 	s.links = append(s.links, linksIn(result.Text)...)
 	s.rests = s.rests || result.Rests

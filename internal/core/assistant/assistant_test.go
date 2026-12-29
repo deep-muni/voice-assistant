@@ -122,9 +122,58 @@ func TestSeveralStepsAskedForAtOnceAreAllTaken(t *testing.T) {
 func TestStepsAfterAFailedOneAreNotTaken(t *testing.T) {
 	pc := &screen{}
 	model := asksFor(call("open_app", `{"name":"Nothing"}`), call("change_volume", `{"change":"up"}`))
-	answer(t, pc, model, "open nothing and turn it up", "Sorry, I couldn't find that on this computer.")
+	both := []models.Call{model.answers[0].Calls[0], model.answers[1].Calls[0]}
+	both[0].ID, both[1].ID = "first", "second"
+	model = &scripted{answers: []models.Answer{{Calls: both}, {Text: "I found no such app."}}}
+	answer(t, pc, model, "open nothing and turn it up", "I found no such app.")
 	if len(pc.done) > 0 {
 		t.Errorf("went on with %+v", pc.done)
+	}
+	told := model.asked[1].Conversation
+	if last := told[len(told)-2:]; last[0].CallID != "first" || !strings.Contains(last[0].Text, "nothing here goes by that name") || last[1].CallID != "second" || !strings.HasPrefix(last[1].Text, "Not done yet") {
+		t.Errorf("the model was told %+v", told)
+	}
+}
+
+func TestAfterAFailedStepAnotherWayIsTried(t *testing.T) {
+	pc := &screen{apps: []string{"Paint"}}
+	answer(t, pc, asksFor(call("open_app", `{"name":"MS Print"}`), call("open_app", `{"name":"Paint"}`)), "I meant the thing to draw with", "All done.")
+	if len(pc.done) != 1 {
+		t.Errorf("did %+v", pc.done)
+	}
+}
+
+func TestAFailedStepIsNoReasonToAskBeforeOpeningAPage(t *testing.T) {
+	pc := &screen{}
+	reply := New(pc, asksFor(call("open_app", `{"name":"Nothing"}`), call("open_page", `{"address":"https://example.com/"}`)), quarterPastNine, World{Sites: sites}).Answer(t.Context(), "show me the example")
+	if reply.Asks != nil || len(pc.done) != 1 {
+		t.Errorf("got %+v, did %+v", reply, pc.done)
+	}
+}
+
+func TestJarvisGivesUpAfterAFewFailedSteps(t *testing.T) {
+	unknown := call("open_app", `{"name":"Nothing"}`)
+	for name, test := range map[string]struct {
+		model *scripted
+		want  string
+		asked int
+	}{
+		"keeps failing":           {asksFor(unknown, unknown, unknown, unknown, unknown), "Sorry, I couldn't find that on this computer.", mostFailures + 1},
+		"did something before":    {asksFor(call("change_volume", `{"change":"up"}`), unknown, unknown, unknown, unknown), "I got part of the way. Sorry, I couldn't find that on this computer.", mostFailures + 2},
+		"has nothing more to say": {&scripted{answers: []models.Answer{{Calls: []models.Call{unknown}}, {}, {}}}, "Sorry, I couldn't find that on this computer.", 2},
+	} {
+		reply := New(&screen{}, test.model, quarterPastNine, World{Sites: sites}).Answer(t.Context(), "surprise me")
+		if reply.Text != test.want || reply.Worked || len(test.model.asked) != test.asked {
+			t.Errorf("%s: got %+v after asking %d times", name, reply, len(test.model.asked))
+		}
+	}
+}
+
+func TestWhenTheComputerCantBeReachedNoOtherWayIsTried(t *testing.T) {
+	model := asksFor(call("change_volume", `{"change":"up"}`))
+	answer(t, &screen{broken: errors.New("the helper stopped")}, model, "surprise me", "Sorry, something went wrong there.")
+	if len(model.asked) != 1 {
+		t.Errorf("asked %d times", len(model.asked))
 	}
 }
 
@@ -141,7 +190,8 @@ func TestWhatAModelMakesUpIsRefused(t *testing.T) {
 	inventions := []models.Call{call("delete_files", `{}`), call("open_app", `{}`), call("open_app", `nonsense`), call("change_volume", `{"change":"explode"}`)}
 	for _, invention := range inventions {
 		pc := &screen{}
-		said := New(pc, asksFor(invention), quarterPastNine, World{Sites: sites}).Answer(context.Background(), "surprise me").Text
+		model := asksFor(slices.Repeat([]models.Call{invention}, mostFailures+1)...)
+		said := New(pc, model, quarterPastNine, World{Sites: sites}).Answer(context.Background(), "surprise me").Text
 		if said != cannotDoIt || len(pc.done) > 0 {
 			t.Errorf("%s: said %q, did %+v", invention.Tool, said, pc.done)
 		}
