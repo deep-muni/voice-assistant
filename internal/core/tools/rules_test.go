@@ -35,7 +35,7 @@ func TestOnlyCommandsThatAreFullyUnderstoodCountAsReading(t *testing.T) {
 		"git show HEAD:.env.local": false, "grep -r x ~/.aws": false, "sed -i s/a/b/ x": false, "sed -n '1w x' y": false, "sed -n 1p": false, "tail -f x": false,
 		"git diff --ext-diff": false, "grep -f x y": false, "cat": false, "cat x > y": false, "cat x | sh": false, "du --files0-from=x": false, "": false, "ls |": false,
 	} {
-		if changesNothing(line) != isFree {
+		if ChangesNothing(line) != isFree {
 			t.Errorf("%q is free: %v, want %v", line, !isFree, isFree)
 		}
 	}

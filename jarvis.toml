@@ -49,6 +49,9 @@ commands = true
 # Coding work and code reviews for the Claude Code program, if you have it. A task that posts, pushes or deletes needs your yes. It works
 # in the background, only in folders you trusted in Claude Code, and you can open it from the list beside the orb.
 claude_code = true
+# What you tell Jarvis to remember or never to do, and the commands that worked, so that it knows them next time. They are kept in
+# ~/.config/jarvis/memory.toml, where you can change them, and go to the AI model with your requests. Passwords and keys it recognises are never kept.
+memory = true
 
 # Command-line programs, with the account that is signed in there. Add a block for each one you use; one that is not installed is
 # left out by itself. What is named under reads changes nothing for others; the rest needs your yes, in a shell too, and what is named under never is always refused.

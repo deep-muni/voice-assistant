@@ -148,6 +148,12 @@ func (a *Assistant) handle(ctx context.Context, request string) Reply {
 	if !certain {
 		return a.askModel(ctx, cannotDoIt)
 	}
+	if a.wasToldAbout(understood) {
+		// Unclear means that nothing was done, such as when no model answers.
+		if reply := a.askModel(ctx, cannotDoIt); !reply.Unclear {
+			return reply
+		}
+	}
 	return a.follow(ctx, understood, nil, "")
 }
 
@@ -341,6 +347,11 @@ func (a *Assistant) offers() []models.Tool {
 // useAfter takes into account what was done before for the same request.
 func (a *Assistant) useAfter(ctx context.Context, s *steps, call models.Call, agreed string) (tools.Result, error) {
 	if question := s.beforeOpening(call, a.ownHosts); question != nil {
+		if err := question.Unless(agreed); err != nil {
+			return tools.Result{}, err
+		}
+	}
+	if question := a.beforeKeeping(s, call); question != nil {
 		if err := question.Unless(agreed); err != nil {
 			return tools.Result{}, err
 		}

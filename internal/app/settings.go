@@ -54,6 +54,8 @@ type toolSettings struct {
 	// ClaudeCode lets Jarvis give coding work to the Claude Code program.
 	ClaudeCode bool `toml:"claude_code"`
 	Hands      bool `toml:"hands"`
+	// Memory lets Jarvis keep what the user tells it, and the commands that worked.
+	Memory bool `toml:"memory"`
 	// NeverLookInto names apps and websites that hold private messages or passwords.
 	NeverLookInto []string `toml:"never_look_into"`
 }

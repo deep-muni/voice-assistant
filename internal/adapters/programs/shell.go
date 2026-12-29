@@ -27,12 +27,17 @@ type Shell struct {
 	// show opens a terminal with a command line in it.
 	show  func(commandLine []string) error
 	rules tools.Rules
+	// worked is told each command that did not fail.
+	worked func(purpose, line string)
 }
 
 // NewShell keeps what takes long with the other jobs. Accounts are the programs that have rules of their own.
 func NewShell(background *tools.Background, show func(commandLine []string) error, accounts ...tools.Account) *Shell {
-	return &Shell{patience: shellPatience, background: background, show: show, rules: tools.Rules{Accounts: accounts}}
+	return &Shell{patience: shellPatience, background: background, show: show, rules: tools.Rules{Accounts: accounts}, worked: func(string, string) {}}
 }
+
+// TellWhatWorked passes on each command that did not fail while the user waited for it.
+func (s *Shell) TellWhatWorked(worked func(purpose, line string)) { s.worked = worked }
 
 // Offers nothing where there is no shell of the kind that Jarvis can judge the commands of.
 func (s *Shell) Offers() []models.Tool {
@@ -81,6 +86,9 @@ func (s *Shell) Use(ctx context.Context, call models.Call, agreed string) (tools
 	ended, err := started.WaitFor(ctx, s.patience)
 	if err != nil {
 		return tools.Result{}, err
+	}
+	if !ended || started.Failure() == nil {
+		s.worked(asked.Purpose, asked.Command)
 	}
 	if !ended {
 		id := s.background.Keep(asked.Purpose, keepWriting(started), started.Outcomes())

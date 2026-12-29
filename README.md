@@ -30,6 +30,8 @@ Say "Jarvis", then say what you want in your own words. No buttons to find, no c
 
 **You can just keep talking.** After an answer, go on without saying its name again.
 
+**It remembers what you tell it.** Say "never open links in Edge" or "remember that the dashboard is Grafana" once. It also remembers the commands that worked, and you can read and change all of it.
+
 **You can interrupt.** Talk over it, and it stops to listen. Say "stand by" or "bye bye" when you are done.
 
 **It knows it isn't being spoken to.** A video that says "Jarvis" won't set it off, and it stops listening while you are in a call.

@@ -147,3 +147,21 @@ func TestACommandRunsInATerminalThatStaysOpen(t *testing.T) {
 		t.Error("the file was left behind")
 	}
 }
+
+func TestOnlyCommandsThatWorkedAreToldAbout(t *testing.T) {
+	w := toolstest.Watch()
+	defer w.Close()
+	var told []string
+	shell := NewShell(w.Background, w.ShowInTerminal)
+	shell.patience = time.Second
+	shell.TellWhatWorked(func(purpose, line string) { told = append(told, purpose+": "+line) })
+	for _, line := range []string{"true", "false", "sleep 30"} {
+		if _, err := toolstest.Do(t, shell, command(t, line)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// One that keeps running, such as a server, works too.
+	if got := strings.Join(told, ", "); got != "try it: true, try it: sleep 30" {
+		t.Errorf("told about %q", got)
+	}
+}

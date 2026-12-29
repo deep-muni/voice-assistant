@@ -29,6 +29,9 @@ func (a *Assistant) instructions() string {
 	if notes := strings.TrimSpace(a.world.Notes); notes != "" {
 		all += "\nWhat you know about the user's work:\n" + notes
 	}
+	if wishes := a.wishes(); wishes != "" {
+		all += "\nWhat the user told you to remember. Keep to it in everything you do:\n" + wishes
+	}
 	if a.world.CallsYou != "" {
 		all += "\nAddress the user as \"" + a.world.CallsYou + "\", sparingly."
 	}

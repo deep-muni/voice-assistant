@@ -2,15 +2,21 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/deep-muni/voice-assistant/internal/adapters/claudecode"
 	"github.com/deep-muni/voice-assistant/internal/adapters/mcpserver"
+	"github.com/deep-muni/voice-assistant/internal/adapters/memoryfile"
 	"github.com/deep-muni/voice-assistant/internal/adapters/programs"
 	"github.com/deep-muni/voice-assistant/internal/core/desktop"
+	"github.com/deep-muni/voice-assistant/internal/core/memory"
 	"github.com/deep-muni/voice-assistant/internal/core/tools"
 )
 
@@ -21,7 +27,9 @@ type toolkit struct {
 	servers    []*mcpserver.Server
 	hands      *desktop.Hands
 	claudeCode *claudecode.ClaudeCode
-	allowed    toolSettings
+	// memory is nil when Jarvis may not remember.
+	memory  *memory.Memory
+	allowed toolSettings
 	// showInTerminal opens a terminal with a command line in it.
 	showInTerminal func(commandLine []string) error
 }
@@ -45,6 +53,13 @@ func openToolkit(settings settings, handsWith func(accounts []tools.Account) *de
 	}
 	kit.hands = handsWith(kit.accounts())
 	kit.claudeCode = claudecode.NewClaudeCode(kit.background)
+	if settings.Tools.Memory {
+		folder, err := os.UserConfigDir()
+		if err != nil {
+			return nil, fmt.Errorf("find a place to remember things: %w", err)
+		}
+		kit.memory = memory.New(memoryfile.New(filepath.Join(folder, "jarvis", "memory.toml")), time.Now)
+	}
 	return kit, nil
 }
 
@@ -64,8 +79,11 @@ func (k *toolkit) boxes() []tools.Box {
 	for _, program := range k.programs {
 		boxes = append(boxes, program)
 	}
+	if k.memory != nil {
+		boxes = append(boxes, k.memory)
+	}
 	if k.allowed.Commands {
-		boxes = append(boxes, programs.NewShell(k.background, k.showInTerminal, k.accounts()...))
+		boxes = append(boxes, k.shell())
 	}
 	if k.allowed.ClaudeCode {
 		boxes = append(boxes, k.claudeCode)
@@ -77,6 +95,14 @@ func (k *toolkit) boxes() []tools.Box {
 		boxes = append(boxes, server)
 	}
 	return boxes
+}
+
+func (k *toolkit) shell() *programs.Shell {
+	shell := programs.NewShell(k.background, k.showInTerminal, k.accounts()...)
+	if k.memory != nil {
+		shell.TellWhatWorked(k.memory.Worked)
+	}
+	return shell
 }
 
 // connect starts the MCP servers without waiting for them, because Jarvis is useful before they are ready.

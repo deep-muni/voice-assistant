@@ -76,7 +76,7 @@ func (r Rules) ToRun(purpose, line string) (question *NeedsYes, err error) {
 	if wiping.MatchString(line) || wiping.MatchString(bare) {
 		return nil, errRefused
 	}
-	if changesNothing(line) || !r.isRisky(line) {
+	if ChangesNothing(line) || !r.isRisky(line) {
 		return nil, nil
 	}
 	asked := Asking(purpose, line)
