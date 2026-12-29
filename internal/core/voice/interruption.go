@@ -26,6 +26,15 @@ const (
 	longestDelay   = 300
 	leastLikeness  = 0.6
 	noEchoShare    = 0.05
+	// Slow speakers, such as those with Bluetooth, are heard more than a second late.
+	leastWithoutEcho = 250
+
+	// fading is what a room leaves of a sound after each frame.
+	fading    = 0.83
+	loudShare = 0.9
+	// The speakers can fall behind faster than that is noticed.
+	mostLateFrames = 9
+	lateStep       = 3
 )
 
 // LongerPauses stretches the short pauses in speech, so that there are enough moments to hear someone else.
@@ -50,9 +59,11 @@ func LongerPauses(sound []float32, rate int) []float32 {
 type interruption struct {
 	own    []float64
 	pauses []bool
-	frame  int
-	rest   []float32
-	heard  []float64
+	// fades is own, as loud as a room still echoes it.
+	fades []float64
+	frame int
+	rest  []float32
+	heard []float64
 	// behind is how many frames the microphone runs behind the speech, once that is known.
 	behind int
 	known  bool
@@ -61,7 +72,7 @@ type interruption struct {
 // newInterruption takes what Jarvis is about to say, and the rate of the sound that will be heard meanwhile.
 func newInterruption(own []float32, ownRate, heardRate int) *interruption {
 	loudness := loudnessOf(own, ownRate/framesPerSecond)
-	return &interruption{own: loudness, pauses: listeningMoments(loudness), frame: heardRate / framesPerSecond}
+	return &interruption{own: loudness, pauses: listeningMoments(loudness), fades: fadesOf(loudness), frame: heardRate / framesPerSecond}
 }
 
 // listeningMoments marks where Jarvis is silent and the echo of the room has faded.
@@ -89,17 +100,43 @@ func (n *interruption) hears(chunk []float32) bool {
 	if delay, known := n.delay(); known {
 		n.behind, n.known = delay, true
 	}
-	if !n.known {
-		return false
-	}
-	now := len(n.heard) - n.behind
-	var between []float64
-	for i := max(0, now-recentFrames); i < min(now, len(n.pauses)); i++ {
-		if n.pauses[i] {
-			between = append(between, n.heard[i+n.behind])
+	return n.known && n.isTalkedOver()
+}
+
+// isTalkedOver is false as long as the echo explains what is heard in the pauses, even if it comes a little late.
+func (n *interruption) isTalkedOver() bool {
+	volume := n.echoVolume()
+	for late := 0; late <= mostLateFrames; late += lateStep {
+		if !n.isLouderThanEcho(n.behind+late, volume) {
+			return false
 		}
 	}
-	return len(between) >= leastListening && isTalking(between)
+	return true
+}
+
+func (n *interruption) isLouderThanEcho(behind int, volume float64) bool {
+	now := len(n.heard) - behind
+	listened, louder := 0, 0
+	for i := max(0, now-recentFrames); i < min(now, len(n.pauses)); i++ {
+		if !n.pauses[i] {
+			continue
+		}
+		listened++
+		if n.heard[i+behind] > max(leastLoudness, volume*n.fades[i]) {
+			louder++
+		}
+	}
+	return listened >= leastListening && float64(louder) >= talkingShare*float64(listened)
+}
+
+// echoVolume is how loud the microphone hears Jarvis, as a share of its speech.
+func (n *interruption) echoVolume() float64 {
+	said := min(len(n.heard)-n.behind, len(n.own))
+	own := loudest(n.own[max(0, said-comparedFrames):said])
+	if own == 0 {
+		return 0
+	}
+	return loudest(n.heard[max(0, len(n.heard)-comparedFrames):]) / own
 }
 
 // share is how much of its speech Jarvis has said.
@@ -110,7 +147,7 @@ func (n *interruption) share() float64 {
 // hasNoEcho is true with headphones, or when the system removes Jarvis's voice from the microphone.
 func (n *interruption) hasNoEcho() bool {
 	earlier := len(n.heard) - recentFrames
-	return earlier >= leastCompared && shareAbove(n.heard[:earlier], leastLoudness) < noEchoShare
+	return earlier >= leastWithoutEcho && shareAbove(n.heard[:earlier], leastLoudness) < noEchoShare
 }
 
 // delay is how many frames the microphone runs behind the speech.
@@ -127,6 +164,23 @@ func (n *interruption) delay() (frames int, known bool) {
 		}
 	}
 	return frames, known
+}
+
+func fadesOf(own []float64) []float64 {
+	fades, left := make([]float64, len(own)), 0.0
+	for i, loudness := range own {
+		left = max(loudness, left*fading)
+		fades[i] = left
+	}
+	return fades
+}
+
+// loudest leaves out short peaks, such as a click.
+func loudest(loudness []float64) float64 {
+	if len(loudness) == 0 {
+		return 0
+	}
+	return slices.Sorted(slices.Values(loudness))[int(loudShare*float64(len(loudness)))]
 }
 
 func isTalking(loudness []float64) bool { return shareAbove(loudness, leastLoudness) >= talkingShare }

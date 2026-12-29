@@ -43,6 +43,25 @@ func echoOf(own []float32, volume float32) []float32 {
 	return append(heard, make([]float32, testRate/2)...)
 }
 
+// inRoom lets each sound fade as it was measured in a room.
+func inRoom(heard []float32) []float32 {
+	const step = testRate / framesPerSecond
+	random := rand.New(rand.NewPCG(7, 7))
+	echoed, left := slices.Clone(heard), 0.0
+	for i, loudness := range loudnessOf(heard, step) {
+		left = max(loudness, left*0.83)
+		for at := i * step; loudness < left && at < (i+1)*step; at++ {
+			echoed[at] += float32(random.NormFloat64() * left)
+		}
+	}
+	return echoed
+}
+
+// heldUp is speech that the speakers continue later than they should.
+func heldUp(own []float32, second, milliseconds int) []float32 {
+	return slices.Concat(own[:second*testRate], make([]float32, milliseconds*testRate/1000), own[second*testRate:])
+}
+
 func overlap(heard, user []float32, second int) []float32 {
 	both := slices.Clone(heard)
 	for i, sample := range user {
@@ -68,6 +87,46 @@ func TestJarvisIsNotInterruptedByItsOwnVoice(t *testing.T) {
 			if isNoticed(own, echoOf(own, volume)) {
 				t.Errorf("speech %d interrupted itself at volume %.2f", seed, volume)
 			}
+		}
+	}
+}
+
+func TestJarvisIsNotInterruptedByItsVoiceFadingInTheRoom(t *testing.T) {
+	for seed := range uint64(10) {
+		own := LongerPauses(speechLike(seed, 8), testRate)
+		for _, volume := range []float32{0.1, 0.5, 1} {
+			if isNoticed(own, inRoom(echoOf(own, volume))) {
+				t.Errorf("speech %d interrupted itself at volume %.2f", seed, volume)
+			}
+		}
+	}
+}
+
+func TestJarvisIsNotInterruptedByItsVoiceComingLate(t *testing.T) {
+	for seed := range uint64(10) {
+		own := LongerPauses(speechLike(seed, 8), testRate)
+		if isNoticed(own, inRoom(echoOf(heldUp(own, 4, 80), 0.5))) {
+			t.Errorf("speech %d interrupted itself", seed)
+		}
+	}
+}
+
+func TestJarvisIsNotInterruptedByTheStartOfItsVoiceOnSlowSpeakers(t *testing.T) {
+	for _, milliseconds := range []int{500, 1000, 1500} {
+		for seed := range uint64(10) {
+			own := LongerPauses(speechLike(seed, 8), testRate)
+			if isNoticed(own, inRoom(echoOf(heldUp(own, 0, milliseconds), 0.5))) {
+				t.Errorf("speech %d interrupted itself on speakers that are %d ms slower", seed, milliseconds)
+			}
+		}
+	}
+}
+
+func TestSomeoneTalkingOverJarvisIsNoticedInARoom(t *testing.T) {
+	for seed := range uint64(10) {
+		own := LongerPauses(speechLike(seed, 8), testRate)
+		if !isNoticed(own, overlap(inRoom(echoOf(own, 0.5)), userTalking(3), 3)) {
+			t.Errorf("nobody was noticed over speech %d", seed)
 		}
 	}
 }
