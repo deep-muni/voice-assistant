@@ -16,7 +16,9 @@ const Remind Kind = "remind"
 var (
 	// anotherDay is in requests about more than the next time a clock shows something, or more than one time.
 	anotherDay = regexp.MustCompile(`\b(?:today|tomorrow|tonight|morning|afternoon|evening|night|every|each|daily|weekly|hourly|again|then|next|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|weeks?|months?|years?)\b`)
-	timeOfDay  = regexp.MustCompile(`^(\d{1,2}|[a-z]+)(?:[: ](\d{2}))? ?([ap] ?m)?$`)
+	// dotted is a time such as "10.23am", which is how speech is often written down.
+	dotted    = regexp.MustCompile(`^(\d{1,2})\.(\d{2})`)
+	timeOfDay = regexp.MustCompile(`^(\d{1,2}|[a-z]+)(?:[: ](\d{2}))? ?([ap] ?m)?$`)
 
 	spokenNumbers = map[string]int{
 		"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
@@ -113,9 +115,9 @@ func spokenNumber(word string) (number int, isNumber bool) {
 	return number, err == nil && number > 0 && number < 1000
 }
 
-// spokenTime reads "5 pm", "17:30" or "noon". It is empty for anything else.
+// spokenTime reads "5 pm", "17:30", "5.30 p.m." or "noon". It is empty for anything else.
 func spokenTime(text string) string {
-	text = strings.TrimSuffix(strings.ReplaceAll(text, ".", ""), " o'clock")
+	text = strings.TrimSuffix(strings.ReplaceAll(dotted.ReplaceAllString(text, "$1:$2"), ".", ""), " o'clock")
 	switch text {
 	case "noon", "midday":
 		return "12:00"

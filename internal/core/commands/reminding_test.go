@@ -19,6 +19,7 @@ func TestTimersAndRemindersAreUnderstoodByTheirWording(t *testing.T) {
 		"remind me at five to leave":                           {Kind: Remind, Target: "leave", Value: "5:00 or 17:00"},
 		"remind me at 12 about lunch":                          {Kind: Remind, Target: "lunch", Value: "0:00 or 12:00"},
 		"remind me at 17:30 that the shop closes":              {Kind: Remind, Target: "the shop closes", Value: "17:30"},
+		"remind me at 5.30 p.m. to leave":                      {Kind: Remind, Target: "leave", Value: "17:30"},
 		"remind me to eat at noon":                             {Kind: Remind, Target: "eat", Value: "12:00"},
 		"set an alarm for 12 am":                               {Kind: Remind, Value: "0:00"},
 		"Wake me up at 7 a.m.":                                 {Kind: Remind, Value: "7:00"},
