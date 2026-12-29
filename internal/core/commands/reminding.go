@@ -10,13 +10,23 @@ import (
 )
 
 // Remind has what to remind of as its target, which is empty for a timer or an alarm. Its value is how long from now, such
-// as "10m0s", or the time of day, such as "17:00". It is "5:00 or 17:00" when the user did not say which.
+// as "10m0s", or the time of day, such as "17:00". It is "5:00 or 17:00" when the user did not say which, and
+// "17:00 every day" or "9:00 every monday and friday" when it repeats.
 const Remind Kind = "remind"
+
+const (
+	dayOfWeek = `(?:mon|tues|wednes|thurs|fri|satur|sun)day`
+	andDay    = `(?:,|,? and) ` + dayOfWeek
+	// eachOf are the days on which something repeats. "On Monday" is only one day, but "on Mondays" is each.
+	eachOf = `(daily|every (?:day|weekday|` + dayOfWeek + `(?:` + andDay + `)*)|(?:on|every) (?:weekdays|` + dayOfWeek + `s(?:` + andDay + `s)*))`
+)
 
 var (
 	// anotherDay is in requests about more than the next time a clock shows something, or more than one time.
 	anotherDay = regexp.MustCompile(`\b(?:today|tomorrow|tonight|morning|afternoon|evening|night|every|each|daily|weekly|hourly|again|then|next|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|weeks?|months?|years?)\b`)
-	timeOfDay  = regexp.MustCompile(`^(\d{1,2}|[a-z]+)(?:[: ](\d{2}))? ?([ap] ?m)?$`)
+	// dotted is a time such as "10.23am", which is how speech is often written down.
+	dotted    = regexp.MustCompile(`^(\d{1,2})\.(\d{2})`)
+	timeOfDay = regexp.MustCompile(`^(\d{1,2}|[a-z]+)(?:[: ](\d{2}))? ?([ap] ?m)?$`)
 
 	spokenNumbers = map[string]int{
 		"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
@@ -32,6 +42,28 @@ var (
 
 // remindingRules leave to a model whatever they are not certain about.
 var remindingRules = []rule{
+	{regexp.MustCompile(`^remind me ` + eachOf + ` at (.+?) (?:to|that|about) (.+)$`), func(words []string) Command {
+		return repeating(words[3], words[2], words[1])
+	}},
+	{regexp.MustCompile(`^remind me at (.+?) ` + eachOf + ` (?:to|that|about) (.+)$`), func(words []string) Command {
+		return repeating(words[3], words[1], words[2])
+	}},
+	{regexp.MustCompile(`^` + eachOf + ` at (.+?),? remind me (?:to|that|about) (.+)$`), func(words []string) Command {
+		return repeating(words[3], words[2], words[1])
+	}},
+	// "Remind me that the shop opens every day at 9 am" is left out here, because what repeats there may be the shop.
+	{regexp.MustCompile(`^remind me (?:to|about) (.+) ` + eachOf + ` at (.+)$`), func(words []string) Command {
+		return repeating(words[1], words[3], words[2])
+	}},
+	{regexp.MustCompile(`^remind me (?:to|about) (.+) at (.+?) ` + eachOf + `$`), func(words []string) Command {
+		return repeating(words[1], words[2], words[3])
+	}},
+	{regexp.MustCompile(`^(?:(?:set|make) (?:an |the |my )?alarm (?:for|at)|wake me(?: up)? at) (.+?) ` + eachOf + `$`), func(words []string) Command {
+		return repeating("", words[1], words[2])
+	}},
+	{regexp.MustCompile(`^(?:(?:set|make) (?:an |the |my )?alarm|wake me(?: up)?) ` + eachOf + ` (?:at|for) (.+)$`), func(words []string) Command {
+		return repeating("", words[2], words[1])
+	}},
 	{regexp.MustCompile(`^(?:(?:set|start|make|create|give me) )?(?:a |an |another )?(?:timer|countdown) (?:for|of) (.+)$`), func(words []string) Command {
 		return reminding("", spokenLength(words[1]))
 	}},
@@ -58,6 +90,19 @@ func reminding(about, when string) Command {
 		return Command{}
 	}
 	return Command{Kind: Remind, Target: about, Value: when}
+}
+
+// repeating needs to know which half of the day is meant, because the next one is no answer for all the days after it.
+func repeating(about, clock, days string) Command {
+	clock = spokenTime(clock)
+	if clock == "" || strings.Contains(clock, " or ") {
+		return Command{}
+	}
+	if days == "daily" {
+		days = "every day"
+	}
+	_, days, _ = strings.Cut(days, " ")
+	return reminding(about, clock+" every "+days)
 }
 
 func spokenWhen(word, when string) string {
@@ -113,9 +158,9 @@ func spokenNumber(word string) (number int, isNumber bool) {
 	return number, err == nil && number > 0 && number < 1000
 }
 
-// spokenTime reads "5 pm", "17:30" or "noon". It is empty for anything else.
+// spokenTime reads "5 pm", "17:30", "5.30 p.m." or "noon". It is empty for anything else.
 func spokenTime(text string) string {
-	text = strings.TrimSuffix(strings.ReplaceAll(text, ".", ""), " o'clock")
+	text = strings.TrimSuffix(strings.ReplaceAll(dotted.ReplaceAllString(text, "$1:$2"), ".", ""), " o'clock")
 	switch text {
 	case "noon", "midday":
 		return "12:00"

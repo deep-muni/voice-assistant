@@ -24,16 +24,21 @@ const (
 	remindTool = "remind"
 )
 
-// Reminder is due once.
+// Reminder is due once, or again and again.
 type Reminder struct {
 	// About is what the user wants to be told, or empty for a timer or an alarm.
 	About string
 	At    time.Time
 	// Length is how long it was set for, or 0 when the user named a time of day.
 	Length time.Duration
+	// Every is when it is due again, if it repeats. At is then the next time.
+	Every Rhythm
 }
 
-func (r Reminder) isSame(other Reminder) bool { return r.About == other.About && r.At.Equal(other.At) }
+// isSame takes one that repeats for the same whenever it is due next.
+func (r Reminder) isSame(other Reminder) bool {
+	return r.About == other.About && r.Every == other.Every && (r.Every.Repeats() || r.At.Equal(other.At))
+}
 
 // Store keeps what is not due yet.
 type Store interface {
@@ -55,9 +60,9 @@ func New(store Store, background *tools.Background, now func() time.Time) *Remin
 
 func (r *Reminders) Offers() []models.Tool {
 	return []models.Tool{{Name: remindTool, Demanding: true,
-		Description: "Set a timer, an alarm or a reminder. You tell the user by yourself when it is due, as long as you are running, and otherwise at the next start. It is due once and can't repeat. It is then one of your jobs in the background: stop that job to cancel it, and to change it, stop it and set a new one.",
+		Description: "Set a timer, an alarm or a reminder. You tell the user by yourself when it is due, as long as you are running, and otherwise at the next start. It is due once, or again and again on days of the week; it can't repeat by the hour, the month or the date. It is then one of your jobs in the background: stop that job to cancel it, and to change it, stop it and set a new one.",
 		Parameters: tools.Object(map[string]any{
-			"when":  map[string]any{"type": "string", "description": `How long from now, such as "10m" or "1h30m", or when, such as "17:00" for the next time it is that late, or "2027-01-31 17:00"`},
+			"when":  map[string]any{"type": "string", "description": `How long from now, such as "10m" or "1h30m", or when, such as "17:00" for the next time it is that late, or "2027-01-31 17:00". To repeat it: "17:00 every day", "7:30 every weekday" or "9:00 every monday, friday"`},
 			"about": map[string]any{"type": "string", "description": "What to remind the user of, in a few words said to them, such as: call your mother. Leave it out for a timer or an alarm."},
 		}, "when")}}
 }
@@ -105,6 +110,9 @@ func (r *Reminders) write(added Reminder) (why string) {
 	if err == nil && len(all) >= mostReminders {
 		return fmt.Sprintf("there are already %d, which is the most. Ask the user which to cancel.", mostReminders)
 	}
+	if err == nil && added.Every.Repeats() && slices.ContainsFunc(all, added.isSame) {
+		return "the same one is set already. Tell the user so."
+	}
 	if err == nil {
 		err = r.store.Write(append(all, added))
 	}
@@ -129,14 +137,30 @@ func (r *Reminders) isKept(due Reminder) bool {
 }
 
 func (r *Reminders) remove(old Reminder) {
+	r.rewrite(func(all []Reminder) []Reminder { return slices.DeleteFunc(all, old.isSame) })
+}
+
+// moveOn leaves out what is not kept any more, because the user cancelled it meanwhile.
+func (r *Reminders) moveOn(next Reminder) {
+	r.rewrite(func(all []Reminder) []Reminder {
+		for i, each := range all {
+			if each.isSame(next) {
+				all[i] = next
+			}
+		}
+		return all
+	})
+}
+
+func (r *Reminders) rewrite(change func(all []Reminder) []Reminder) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	all, err := r.store.Read()
 	if err == nil {
-		err = r.store.Write(slices.DeleteFunc(all, old.isSame))
+		err = r.store.Write(change(all))
 	}
 	if err != nil {
-		slog.Error("can't remove a reminder", "error", err)
+		slog.Error("can't change the kept reminders", "error", err)
 	}
 }
 
@@ -162,10 +186,17 @@ func (r *Reminders) keep(reminder Reminder) {
 	go func() {
 		defer cancel()
 		defer close(outcomes)
-		if r.wait(ctx, reminder.At) && r.isKept(reminder) {
-			// It stays in the file until it is told, in case Jarvis ends before that.
-			outcomes <- tools.Outcome{Said: reminder.words(r.now()), InWords: true, Told: remove}
+		if !r.wait(ctx, reminder.At) || !r.isKept(reminder) {
+			return
 		}
+		// The file changes only once it is told, in case Jarvis ends before that.
+		now, told := r.now(), remove
+		latest, next := reminder.around(now)
+		if next.Every.Repeats() {
+			told = func() { r.moveOn(next) }
+			r.keep(next)
+		}
+		outcomes <- tools.Outcome{Said: latest.words(now), InWords: true, Told: told}
 	}()
 }
 

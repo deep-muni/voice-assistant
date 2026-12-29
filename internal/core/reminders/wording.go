@@ -14,8 +14,16 @@ const (
 	furthest = 366 * 24 * time.Hour
 )
 
-// planned reads when a reminder is due: "10m", "17:00", "5:00 or 17:00" for whichever comes first, or "2027-01-31 17:00".
+// planned reads when a reminder is due: "10m", "17:00", "5:00 or 17:00" for whichever comes first, "2027-01-31 17:00",
+// or "17:00 every day".
 func planned(about, when string, now time.Time) (reminder Reminder, why string) {
+	if strings.Contains(when, "every") {
+		every, err := ParseRhythm(when)
+		if err != nil {
+			return Reminder{}, err.Error() + `. To repeat it, "when" has to be like "17:00 every day", "7:30 every weekday" or "9:00 every monday, friday".`
+		}
+		return Reminder{About: about, At: every.after(now.Round(0)), Every: every}, ""
+	}
 	at, length := timeIn(when, now)
 	switch {
 	case at.IsZero():
@@ -59,8 +67,22 @@ func nextTime(hour, minute int, now time.Time) time.Time {
 	return at
 }
 
+// around gives the latest time it was due, so that days without Jarvis are told once and not each, and the next one.
+func (r Reminder) around(now time.Time) (latest, next Reminder) {
+	latest, next = r, r
+	for r.Every.Repeats() && !next.At.After(now) {
+		latest = next
+		next.At = r.Every.after(next.At.In(now.Location()))
+	}
+	return latest, next
+}
+
 func (r Reminder) title() string {
 	switch {
+	case r.About != "" && r.Every.Repeats():
+		return "Reminder " + r.Every.spoken() + ": " + r.About
+	case r.Every.Repeats():
+		return "Alarm " + r.Every.spoken()
 	case r.About != "":
 		return "Reminder: " + r.About
 	case r.Length > 0:
@@ -73,6 +95,10 @@ func (r Reminder) title() string {
 // promise is what the user hears when it is set.
 func (r Reminder) promise(now time.Time) string {
 	switch {
+	case r.About == "" && r.Every.Repeats():
+		return "Your alarm is set for " + r.At.Format(clock) + " " + r.Every.spoken() + "."
+	case r.Every.Repeats():
+		return "I'll remind you " + r.Every.spoken() + " at " + r.At.Format(clock) + "."
 	case r.About == "" && r.Length > 0:
 		return "Your timer for " + spoken(r.Length) + " is running."
 	case r.About == "":
