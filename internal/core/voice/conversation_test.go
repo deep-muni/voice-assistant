@@ -29,6 +29,8 @@ type room struct {
 	said    []string
 	attends []Attention
 	while   func()
+	// prepares is how long it takes until Jarvis can say something.
+	prepares time.Duration
 	// speaks is the sound of everything Jarvis says. Without it, speaking takes no time.
 	speaks   []float32
 	speakers Speakers
@@ -44,6 +46,11 @@ func (r *room) Hear(sound []float32) (string, bool) {
 func (r *room) Speaking() bool { return r.speaking }
 func (r *room) Forget()        { r.forgot++ }
 func (r *room) Say(ctx context.Context, text string, starts func([]float32, int)) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(r.prepares):
+	}
 	r.said = append(r.said, text)
 	if r.speaks == nil {
 		return r.mute
