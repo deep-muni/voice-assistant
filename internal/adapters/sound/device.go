@@ -15,8 +15,10 @@ import (
 const (
 	bytesPerSample = 4
 	chunkLength    = 100 // milliseconds
+	// A busy computer hands over the next piece late, which crackles unless enough sound waits meanwhile.
+	pieceLength, waitingPieces = 300, 2 // milliseconds, pieces
 	// The last samples are still on their way to the speakers when the final piece has been handed over.
-	fadeOut = 200 * time.Millisecond
+	fadeOut = pieceLength*waitingPieces*time.Millisecond + 200*time.Millisecond
 )
 
 // Devices are the microphone and the speakers chosen in the settings of the system.
@@ -37,7 +39,7 @@ func (d Devices) Record(rate int, deliver func([]float32)) (func(), error) {
 func (d Devices) Play(ctx context.Context, sound []float32, rate int) error {
 	settings := malgo.DefaultDeviceConfig(malgo.Playback)
 	settings.Playback.Format, settings.Playback.Channels = malgo.FormatF32, 1
-	settings.SampleRate = uint32(rate)
+	settings.SampleRate, settings.PeriodSizeInMilliseconds, settings.Periods = uint32(rate), pieceLength, waitingPieces
 	played, finish := make(chan struct{}), sync.Once{}
 	stop, err := d.start(settings, func(output, _ []byte, _ uint32) {
 		count := min(len(sound), len(output)/bytesPerSample)
