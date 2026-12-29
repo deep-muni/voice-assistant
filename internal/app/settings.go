@@ -111,6 +111,14 @@ func (s settings) websites() map[string]desktop.Website {
 	return all
 }
 
+func (s settings) addresses() []string {
+	var all []string
+	for _, site := range s.Websites {
+		all = append(all, site.Address, site.Search)
+	}
+	return all
+}
+
 // sites are the websites that can be searched.
 func (s settings) sites() commands.Sites {
 	sites := commands.Sites{Usual: s.Search.Usual, Media: s.Search.Media}

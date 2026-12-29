@@ -49,6 +49,8 @@ type World struct {
 	Sites commands.Sites
 	// Notes are facts about the user's work that a model should know.
 	Notes string
+	// Addresses are the web addresses in the settings, whose websites the user trusts.
+	Addresses []string
 }
 
 type Assistant struct {
@@ -59,6 +61,7 @@ type Assistant struct {
 	now          func() time.Time
 	world        World
 	manner       *manner
+	ownHosts     []string
 	conversation []models.Message
 	waiting      *question
 }
@@ -79,13 +82,14 @@ func New(desktop Doer, model models.Model, now func() time.Time, world World, bo
 		boxes = append([]tools.Box{newDesktopBox(desktop, world.Sites)}, boxes...)
 	}
 	return &Assistant{
-		desktop: desktop,
-		boxes:   boxes,
-		model:   model,
-		reader:  commands.NewReader(world.Sites),
-		now:     now,
-		world:   world,
-		manner:  &manner{callsYou: world.CallsYou},
+		desktop:  desktop,
+		boxes:    boxes,
+		model:    model,
+		reader:   commands.NewReader(world.Sites),
+		now:      now,
+		world:    world,
+		manner:   &manner{callsYou: world.CallsYou},
+		ownHosts: ownHosts(world),
 	}
 }
 
@@ -334,12 +338,10 @@ func (a *Assistant) offers() []models.Tool {
 	return all
 }
 
-// useAfter asks before a page is opened once a window was read. Text in that window could have told the model to send
-// what it saw to a stranger's address.
+// useAfter takes into account what was done before for the same request.
 func (a *Assistant) useAfter(ctx context.Context, s *steps, call models.Call, agreed string) (tools.Result, error) {
-	if call.Tool == openPage && s.hasSeen {
-		needs := tools.NeedsYes{Question: "Shall I open that page?", Exactly: string(call.Arguments)}
-		if err := needs.Unless(agreed); err != nil {
+	if question := s.beforeOpening(call, a.ownHosts); question != nil {
+		if err := question.Unless(agreed); err != nil {
 			return tools.Result{}, err
 		}
 	}
@@ -369,8 +371,11 @@ type steps struct {
 	look int
 	// isLooking means that the latest step was one in a window.
 	isLooking bool
-	// hasSeen means that the model knows what is in a window.
+	// hasSeen means that the model has read something, such as a window, a file or what a program said.
 	hasSeen bool
+	// links are the web addresses in what it read, and hasFollowed means that one of them was opened without a question.
+	links       []string
+	hasFollowed bool
 	// hasFailed means that nothing came of the latest step.
 	hasFailed bool
 	// isReworded means that the model was already asked to say its answer in another way.
@@ -403,7 +408,8 @@ func (s *steps) add(call models.Call, result tools.Result) {
 		s.latest = result.Text
 	}
 	s.isLooking, s.hasFailed = result.Passing || result.Picture != nil, result.Failed
-	s.hasSeen = s.hasSeen || s.isLooking
+	s.hasSeen = s.hasSeen || s.isLooking || result.ForModel
+	s.links = append(s.links, linksIn(result.Text)...)
 	s.rests = s.rests || result.Rests
 	if result.Picture != nil {
 		s.forgetPictures()

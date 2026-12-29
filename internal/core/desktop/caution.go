@@ -196,9 +196,9 @@ func (h *Hands) beforeKeys(keys string) concern {
 	}
 }
 
-// isLookingUp is false for a full address, because opening one can send something to its owner.
+// isLookingUp is false for an address, because opening one can send something to its owner.
 func (h *Hands) isLookingUp() bool {
-	return lookingUp.MatchString(h.typedIn.Name) && !leadsSomewhere.MatchString(h.typed)
+	return lookingUp.MatchString(h.typedIn.Name) && !leadsSomewhere.MatchString(h.typed) && !commands.IsAddress(strings.TrimSpace(h.typed))
 }
 
 func (h *Hands) focused() Element {

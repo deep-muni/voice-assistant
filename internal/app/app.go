@@ -83,7 +83,7 @@ func run(ctx context.Context, arguments []string, folder string, system platform
 		return err
 	}
 	defer kit.close()
-	world := assistant.World{CallsYou: settings.CallsYou, Computer: system.Name, Sites: settings.sites(), Notes: settings.Notes}
+	world := assistant.World{CallsYou: settings.CallsYou, Computer: system.Name, Sites: settings.sites(), Notes: settings.Notes, Addresses: settings.addresses()}
 	jarvis := assistant.New(screen.control(settings), model, time.Now, world, kit.boxes()...)
 	connected := kit.connect(ctx)
 	switch {

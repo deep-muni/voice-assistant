@@ -25,6 +25,11 @@ func (s Sites) Names() []string {
 	return names
 }
 
+var spokenAddress = regexp.MustCompile(`^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}$`)
+
+// IsAddress reports whether a name is the address of a website, such as "bbc.com".
+func IsAddress(name string) bool { return spokenAddress.MatchString(strings.ToLower(name)) }
+
 // Reader understands everyday requests, including those that name one of its sites.
 type Reader struct{ rules []rule }
 

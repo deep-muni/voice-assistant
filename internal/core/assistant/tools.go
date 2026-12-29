@@ -28,6 +28,7 @@ type ability struct {
 const (
 	theName  = "The app's or website's name only"
 	openPage = "open_page"
+	openApp  = "open_app"
 )
 
 // desktopBox offers what can be done on the screen.
@@ -68,7 +69,7 @@ func (b desktopBox) Use(ctx context.Context, call models.Call, agreed string) (t
 }
 
 var abilities = map[string]ability{
-	"open_app":         {commands.OpenApp, "Open an app on this computer, or a website.", "name", theName, "", "", nil},
+	openApp:            {commands.OpenApp, "Open an app on this computer, or a website.", "name", theName, "", "", nil},
 	openPage:           {commands.OpenPage, "Open one exact web page.", "address", "The full address, starting with https://", "", "", nil},
 	"close_window":     {commands.Close, "Close an open window or app. It asks by itself when something is not saved.", "name", theName, "", "", nil},
 	"switch_to":        {commands.SwitchTo, "Bring a window that is already open to the front.", "name", theName, "", "", nil},

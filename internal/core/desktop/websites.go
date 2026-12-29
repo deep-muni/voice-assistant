@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/url"
-	"regexp"
 	"strings"
 	"time"
 
@@ -18,15 +17,13 @@ type Website struct {
 	Search  string
 }
 
-var spokenAddress = regexp.MustCompile(`^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}$`)
-
 // website finds a site by its name, or by an address such as "bbc.com".
 func (c *Control) website(name string) (Website, bool) {
 	name = strings.ToLower(name)
 	if site, known := c.websites[name]; known {
 		return site, true
 	}
-	return Website{Address: "https://" + name}, spokenAddress.MatchString(name)
+	return Website{Address: "https://" + name}, commands.IsAddress(name)
 }
 
 func (c *Control) searchWeb(ctx context.Context, words, name string) (string, error) {

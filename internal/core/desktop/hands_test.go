@@ -259,7 +259,7 @@ func TestAYesIsNotKeptForALaterDialog(t *testing.T) {
 }
 
 func TestEnterSearchesButDoesNotOpenAFullAddress(t *testing.T) {
-	for text, isFree := range map[string]bool{"weather in Pune": true, "https://example.com/?seen=secret": false} {
+	for text, isFree := range map[string]bool{"weather in Pune": true, "https://example.com/?seen=secret": false, "private-words.example.com": false, "What is node.js": true} {
 		browser := in("chrome", "New tab", Element{Number: 1, Kind: "field", Name: "Address and search bar"})
 		synctest.Test(t, func(t *testing.T) {
 			hands := NewHands(browser, nil, private)
