@@ -5,10 +5,11 @@ set -e
 root=$(dirname "$(dirname "$(readlink -f "$0")")")
 parts=$root/platform/start
 program=$root/build/jarvis/jarvis
-lock=${XDG_RUNTIME_DIR:-/tmp}/jarvis-background.lock
 # Windows and other systems start Jarvis from here, a place that stays the same when Jarvis's folder moves.
 fixed=${XDG_DATA_HOME:-$HOME/.local/share}/jarvis
 starter=$fixed/start
+# Not in the folder of the session, because WSL does not always make that one.
+lock=$fixed/running.lock
 most_failures=20
 pause=15
 steady=300
@@ -19,7 +20,7 @@ case "$(uname -s)" in
 esac
 . "$parts/$system.sh"
 
-is_running() { ! flock -n "$lock" true; }
+is_running() { mkdir -p "$fixed"; ! flock -n "$lock" true; }
 
 must_be_built() { [ -x "$program" ] || { tell "Jarvis is not built yet. Run bin/build in $root first."; exit 1; }; }
 
@@ -82,6 +83,7 @@ run() {
 
 # Starts Jarvis again after a failure, until the user closes it or it keeps failing.
 keep_running() {
+  mkdir -p "$fixed"
   exec 9> "$lock"
   flock -n 9 || exit 0
   # Without a terminal, programs installed for this user only, such as Claude Code, are not found by themselves.
