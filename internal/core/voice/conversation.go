@@ -13,6 +13,9 @@ import (
 // spokenOverChunks are kept, because an interruption is noticed a moment after it starts.
 const spokenOverChunks = 4
 
+// mostTimesHeld is how often news gives way to someone who begins to talk, so that it is told at last where people talk on.
+const mostTimesHeld = 3
+
 // Attention is how much Jarvis is listening.
 type Attention string
 
@@ -85,6 +88,9 @@ type Conversation struct {
 	beganAt, saidAt time.Time
 	// cutOff is what Jarvis was saying when someone last talked over it.
 	cutOff ownWords
+	// held is news that waits because someone began to talk just before it was said, which happened timesHeld times.
+	held      func(ctx context.Context) string
+	timesHeld int
 
 	mu         sync.Mutex
 	awakeUntil time.Time
@@ -118,19 +124,39 @@ func (c *Conversation) tellNews(ctx context.Context, sound <-chan []float32) {
 	if c.speaking || c.isAsking() || c.InCall() {
 		return
 	}
-	select {
-	case tell := <-c.News:
-		wasAwake := c.isAwake()
-		turn, end := c.startTurn(ctx)
-		defer end()
-		if text := tell(turn); text != "" && turn.Err() == nil {
-			c.ignoreOwnVoice(c.say(turn, text, sound), sound)
+	tell := c.held
+	if tell == nil {
+		select {
+		case tell = <-c.News:
+		default:
+			return
 		}
-		if wasAwake && turn.Err() == nil {
-			c.stayAwake(false)
-		}
-	default:
 	}
+	c.held = nil
+	wasAwake := c.isAwake()
+	turn, end := c.startTurn(ctx)
+	defer end()
+	if text := tell(turn); text != "" && turn.Err() == nil {
+		mayWait := c.timesHeld < mostTimesHeld
+		spokenOver, gaveWay := c.sayUnless(turn, text, sound, func(chunk []float32) bool { return mayWait && c.someoneBegins(chunk) })
+		if gaveWay {
+			c.held = func(context.Context) string { return text }
+			c.timesHeld++
+			return
+		}
+		c.timesHeld = 0
+		c.ignoreOwnVoice(spokenOver, sound)
+	}
+	if wasAwake && turn.Err() == nil {
+		c.stayAwake(false)
+	}
+}
+
+// someoneBegins goes on listening before anything is said.
+func (c *Conversation) someoneBegins(chunk []float32) bool {
+	c.Ears.Hear(chunk)
+	c.noticeSpeaking(c.Ears.Speaking())
+	return c.speaking
 }
 
 // Wake makes it wait for a request without its name.
@@ -315,9 +341,19 @@ func (c *Conversation) startTurn(ctx context.Context) (context.Context, context.
 
 // say stops when someone talks over it, and returns the last moments of that.
 func (c *Conversation) say(ctx context.Context, text string, sound <-chan []float32) (spokenOver [][]float32) {
+	spokenOver, _ = c.sayUnless(ctx, text, sound, func([]float32) bool { return false })
+	return spokenOver
+}
+
+// sayUnless leaves it unsaid when isTooLate finds a reason in the sound that comes in while the voice is prepared.
+func (c *Conversation) sayUnless(ctx context.Context, text string, sound <-chan []float32, isTooLate func(chunk []float32) bool) (spokenOver [][]float32, isUnsaid bool) {
 	// Something else that plays would sound like someone who talks over Jarvis.
 	isAlone := !c.isSomethingPlaying(ctx)
-	defer func() { c.saidAt = time.Now() }()
+	defer func() {
+		if !isUnsaid {
+			c.saidAt = time.Now()
+		}
+	}()
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	starts, said := make(chan *interruption, 1), make(chan error, 1)
@@ -332,7 +368,7 @@ func (c *Conversation) say(ctx context.Context, text string, sound <-chan []floa
 			if err != nil && ctx.Err() == nil {
 				slog.Error("could not speak", "error", err)
 			}
-			return nil
+			return nil, false
 		case talking = <-starts:
 			recent = nil
 		case chunk, open := <-sound:
@@ -340,7 +376,16 @@ func (c *Conversation) say(ctx context.Context, text string, sound <-chan []floa
 				sound = nil
 				continue
 			}
-			if talking == nil || !isAlone || c.InCall() {
+			if !isAlone || c.InCall() {
+				continue
+			}
+			if talking == nil {
+				if isTooLate(chunk) {
+					slog.Info("news waits for someone who talks")
+					stop()
+					<-said
+					return nil, true
+				}
 				continue
 			}
 			recent = append(recent, chunk)
@@ -350,7 +395,7 @@ func (c *Conversation) say(ctx context.Context, text string, sound <-chan []floa
 				c.cutOff = cutOffAt(text, talking.share())
 				stop()
 				<-said
-				return recent
+				return recent, false
 			}
 		}
 	}

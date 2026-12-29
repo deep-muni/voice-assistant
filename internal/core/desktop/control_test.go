@@ -74,6 +74,11 @@ func (c *computer) Close(_ context.Context, window Window) error {
 }
 func (c *computer) ChangeWallpaper(context.Context) error       { return c.broken }
 func (c *computer) SwitchDesktop(context.Context, string) error { return c.broken }
+func (c *computer) ControlMedia(_ context.Context, change string) error {
+	c.changed = change
+	return c.broken
+}
+
 func (c *computer) ChangeVolume(_ context.Context, change string) (int, error) {
 	c.changed = change
 	return c.volume, c.broken
@@ -257,10 +262,18 @@ func TestTheNewVolumeIsSpoken(t *testing.T) {
 	expectSaid(t, do(t, &computer{}, commands.Command{Kind: commands.ChangeVolume, Value: "mute"}), "Muted.")
 }
 
+func TestMusicIsPaused(t *testing.T) {
+	pc := &computer{}
+	expectSaid(t, do(t, pc, commands.Command{Kind: commands.ControlMedia, Value: "pause"}), "Done.")
+	if pc.changed != "pause" {
+		t.Errorf("the computer was told %q", pc.changed)
+	}
+}
+
 func TestAFailureOnTheComputerIsNotReportedAsDone(t *testing.T) {
 	pc := office()
 	pc.broken = errors.New("blocked")
-	kinds := []commands.Kind{commands.OpenApp, commands.SwitchTo, commands.Arrange, commands.SwitchDesktop, commands.ChangeVolume}
+	kinds := []commands.Kind{commands.OpenApp, commands.SwitchTo, commands.Arrange, commands.SwitchDesktop, commands.ChangeVolume, commands.ControlMedia}
 	for _, kind := range kinds {
 		if _, err := NewControl(pc, nil, nil).Do(context.Background(), commands.Command{Kind: kind, Target: "teams"}); err == nil {
 			t.Errorf("%s hid the failure", kind)

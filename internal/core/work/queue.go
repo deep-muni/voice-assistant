@@ -42,6 +42,15 @@ type Ask struct {
 // Since describes when work began.
 func Since(start time.Time) string { return "Since " + start.Format(clock) }
 
+// Due describes when something will be told, with the day if that is not today.
+func Due(at, now time.Time) string {
+	at = at.In(now.Location())
+	if at.Format(time.DateOnly) == now.Format(time.DateOnly) {
+		return "At " + at.Format(clock)
+	}
+	return "At " + at.Format(clock+", Mon 2 Jan")
+}
+
 type Queue struct {
 	changed func([]Item)
 

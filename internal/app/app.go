@@ -20,6 +20,7 @@ import (
 	"github.com/deep-muni/voice-assistant/internal/adapters/platform"
 	"github.com/deep-muni/voice-assistant/internal/core/assistant"
 	"github.com/deep-muni/voice-assistant/internal/core/desktop"
+	"github.com/deep-muni/voice-assistant/internal/core/tools"
 )
 
 var errNoWindow = errors.New("speaking with Jarvis needs its window, which this system does not have yet; without -voice you can type")
@@ -76,12 +77,17 @@ func run(ctx context.Context, arguments []string, folder string, system platform
 		return err
 	}
 	defer screen.close()
-	kit, err := openToolkit(settings, screen.hands(settings), system.ShowInTerminal)
+	if chosen.request != "" {
+		// Jarvis ends after the answer, so it would tell nobody.
+		settings.Tools.Reminders = false
+	}
+	handsWith := func(accounts []tools.Account) *desktop.Hands { return screen.hands(settings, accounts) }
+	kit, err := openToolkit(settings, handsWith, system.ShowInTerminal)
 	if err != nil {
 		return err
 	}
 	defer kit.close()
-	world := assistant.World{CallsYou: settings.CallsYou, Computer: system.Name, Sites: settings.sites(), Notes: settings.Notes}
+	world := assistant.World{CallsYou: settings.CallsYou, Computer: system.Name, Sites: settings.sites(), Notes: settings.Notes, Addresses: settings.addresses()}
 	jarvis := assistant.New(screen.control(settings), model, time.Now, world, kit.boxes()...)
 	connected := kit.connect(ctx)
 	switch {
@@ -92,7 +98,7 @@ func run(ctx context.Context, arguments []string, folder string, system platform
 		fmt.Fprintln(out, jarvis.Answer(ctx, chosen.request).Text)
 		return nil
 	default:
-		return converseTyping(ctx, jarvis, in, out)
+		return converseTyping(ctx, jarvis, kit.background, in, out)
 	}
 }
 
@@ -144,9 +150,9 @@ func (r reached) control(settings settings) assistant.Doer {
 	return desktop.NewControl(r.helper, settings.Nicknames, settings.websites())
 }
 
-func (r reached) hands(settings settings) *desktop.Hands {
+func (r reached) hands(settings settings, accounts []tools.Account) *desktop.Hands {
 	if r.helper == nil || !settings.Tools.Hands {
 		return nil
 	}
-	return desktop.NewHands(r.helper, settings.Nicknames, settings.Tools.NeverLookInto)
+	return desktop.NewHands(r.helper, settings.Nicknames, settings.Tools.NeverLookInto, accounts...)
 }

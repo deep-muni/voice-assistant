@@ -60,8 +60,8 @@ var (
 	nextLine = regexp.MustCompile(`^(?:&&|\|\||;)`)
 )
 
-// changesNothing is false whenever a line is not understood completely, or could show secrets.
-func changesNothing(line string) bool {
+// ChangesNothing reports whether a line only reads. It is false whenever a line is not understood completely, or could show secrets.
+func ChangesNothing(line string) bool {
 	all, isPlain := split(quietly.ReplaceAllString(line, " $1"))
 	if !isPlain {
 		return false

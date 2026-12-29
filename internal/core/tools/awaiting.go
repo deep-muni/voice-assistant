@@ -30,10 +30,7 @@ func (b *Background) await(found *kept, words []string) Result {
 			if line == "" || !b.goesOn(found) {
 				continue
 			}
-			b.mu.Lock()
-			tell := b.tell
-			b.mu.Unlock()
-			tell(News{Title: found.Title, Outcome: Outcome{Said: line, GoesOn: true}})
+			b.announce(News{Title: found.Title, Outcome: Outcome{Said: line, GoesOn: true}})
 			return
 		}
 	}()

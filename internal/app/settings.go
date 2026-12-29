@@ -54,6 +54,10 @@ type toolSettings struct {
 	// ClaudeCode lets Jarvis give coding work to the Claude Code program.
 	ClaudeCode bool `toml:"claude_code"`
 	Hands      bool `toml:"hands"`
+	// Memory lets Jarvis keep what the user tells it, and the commands that worked.
+	Memory bool `toml:"memory"`
+	// Reminders lets Jarvis set timers and reminders.
+	Reminders bool `toml:"reminders"`
 	// NeverLookInto names apps and websites that hold private messages or passwords.
 	NeverLookInto []string `toml:"never_look_into"`
 }
@@ -107,6 +111,14 @@ func (s settings) websites() map[string]desktop.Website {
 	all := make(map[string]desktop.Website, len(s.Websites))
 	for name, site := range s.Websites {
 		all[name] = desktop.Website{Address: site.Address, Search: site.Search}
+	}
+	return all
+}
+
+func (s settings) addresses() []string {
+	var all []string
+	for _, site := range s.Websites {
+		all = append(all, site.Address, site.Search)
 	}
 	return all
 }

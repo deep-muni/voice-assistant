@@ -29,7 +29,7 @@ func begins(t *testing.T, w toolstest.Watched, line string) {
 	t.Helper()
 	shell := NewShell(w.Background, w.ShowInTerminal)
 	shell.patience = 100 * time.Millisecond
-	result, err := toolstest.Agree(t, shell, command(t, line))
+	result, err := toolstest.Do(t, shell, command(t, line))
 	if err != nil || !strings.Contains(result.Text, "goes on in the background as job1") {
 		t.Fatalf("got %+v, %v", result, err)
 	}
@@ -38,19 +38,31 @@ func begins(t *testing.T, w toolstest.Watched, line string) {
 	}
 }
 
-func TestEveryCommandNeedsAYes(t *testing.T) {
+func TestOnlyACommandThatCouldDoHarmNeedsAYes(t *testing.T) {
 	made := filepath.Join(t.TempDir(), "made")
-	touching := command(t, "touch '"+made+"' && echo ok")
-	if _, err := NewShell(nil, nil).Use(t.Context(), touching, ""); err == nil || ran(made) {
-		t.Errorf("got %v", err)
+	if result, err := NewShell(nil, nil).Use(t.Context(), command(t, "touch '"+made+"' && echo ok"), ""); err != nil || result.Text != "ok" || !ran(made) {
+		t.Errorf("got %+v, %v", result, err)
 	}
-	if result, err := toolstest.Agree(t, NewShell(nil, nil), touching); err != nil || result.Text != "ok" || !ran(made) {
+	deleting := command(t, "rm '"+made+"' && echo ok")
+	if _, err := NewShell(nil, nil).Use(t.Context(), deleting, ""); err == nil || !ran(made) {
+		t.Errorf("deleted without a yes: %v", err)
+	}
+	if result, err := toolstest.Agree(t, NewShell(nil, nil), deleting); err != nil || result.Text != "ok" || ran(made) {
 		t.Errorf("got %+v, %v", result, err)
 	}
 }
 
+func TestAProgramKeepsItsRulesInTheShell(t *testing.T) {
+	for line, isFree := range map[string]bool{"az group list": true, "az vm start --name a": false, "az keyvault secret show --name a": false} {
+		asked := azSaying(t, "echo found")
+		if _, err := NewShell(nil, nil, shipped(t, "az").Account()).Use(t.Context(), command(t, line), ""); (err == nil) != isFree || ran(asked) != isFree {
+			t.Errorf("%s: %v", line, err)
+		}
+	}
+}
+
 func TestACommandIsNeverHeldUpByATerminal(t *testing.T) {
-	result, err := toolstest.Agree(t, NewShell(nil, nil), command(t, "ps -o sid= -p $$ && echo $$"))
+	result, err := toolstest.Do(t, NewShell(nil, nil), command(t, "ps -o sid= -p $$ && echo $$"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +116,7 @@ func TestAJobIsShownInATerminalWhileItGoesOn(t *testing.T) {
 }
 
 func TestTheNewestLinesOfALongOutputAreKept(t *testing.T) {
-	result, err := toolstest.Agree(t, NewShell(nil, nil), command(t, "seq 1 9000; echo it broke here; exit 3"))
+	result, err := toolstest.Do(t, NewShell(nil, nil), command(t, "seq 1 9000; echo it broke here; exit 3"))
 	if err != nil || !strings.HasPrefix(result.Text, "It failed") || !strings.HasSuffix(result.Text, "it broke here") {
 		t.Errorf("got %d characters, %v", len(result.Text), err)
 	}
@@ -118,7 +130,7 @@ func TestACommandRunsInATerminalThatStaysOpen(t *testing.T) {
 	if err := os.WriteFile(os.Getenv("HOME")+"/.bashrc", []byte("alias greet='echo hello from an alias'\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := toolstest.Agree(t, NewShell(w.Background, w.ShowInTerminal), run); err != nil {
+	if _, err := toolstest.Do(t, NewShell(w.Background, w.ShowInTerminal), run); err != nil {
 		t.Fatal(err)
 	}
 	commandLine := toolstest.Next(t, w.Shown)
@@ -133,5 +145,74 @@ func TestACommandRunsInATerminalThatStaysOpen(t *testing.T) {
 	}
 	if ran(commandLine[len(commandLine)-1]) {
 		t.Error("the file was left behind")
+	}
+}
+
+func TestACommandThatWorkedInATerminalIsToldAbout(t *testing.T) {
+	for _, name := range []string{"bash", "zsh"} {
+		shell, err := exec.LookPath(name)
+		if err != nil {
+			t.Logf("%s is not here", name)
+			continue
+		}
+		for line, isTold := range map[string]bool{"true": true, "sleep 30": true, "false": false, "exit 3": false, "echo 'unclosed": false} {
+			t.Run(name+" "+line, func(t *testing.T) {
+				folder := t.TempDir()
+				// Ubuntu lets zsh prepare its completions at the first start in a new home, which takes long on a busy computer.
+				for variable, value := range map[string]string{"SHELL": shell, "HOME": folder, "ZDOTDIR": folder, "TMPDIR": folder, "skip_global_compinit": "yes"} {
+					t.Setenv(variable, value)
+				}
+				w, told := toolstest.Watch(), make(chan string, 1)
+				starter := NewShell(w.Background, w.ShowInTerminal)
+				starter.patience = 700 * time.Millisecond
+				starter.TellWhatWorked(func(purpose, line string) { told <- purpose + ": " + line })
+				if _, err := starter.Use(t.Context(), toolstest.Call(t, "run_command", map[string]any{"command": line, "purpose": "try it", "in_terminal": true}), ""); err != nil {
+					t.Fatal(err)
+				}
+				commandLine := toolstest.Next(t, w.Shown)
+				terminal := exec.CommandContext(t.Context(), commandLine[0], commandLine[1:]...)
+				terminal.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+				if err := terminal.Start(); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = syscall.Kill(-terminal.Process.Pid, syscall.SIGKILL); _ = terminal.Wait() })
+				for deadline := time.Now().Add(terminalPatience); ; time.Sleep(10 * time.Millisecond) {
+					if left, _ := filepath.Glob(folder + "/jarvis-*.ending"); len(left) == 0 {
+						break
+					}
+					if time.Now().After(deadline) {
+						t.Fatal("nobody noticed how it ended")
+					}
+				}
+				select {
+				case got := <-told:
+					if !isTold || got != "try it: "+line {
+						t.Errorf("told about %q", got)
+					}
+				case <-time.After(100 * time.Millisecond):
+					if isTold {
+						t.Error("nobody was told")
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestOnlyCommandsThatWorkedAreToldAbout(t *testing.T) {
+	w := toolstest.Watch()
+	defer w.Close()
+	var told []string
+	shell := NewShell(w.Background, w.ShowInTerminal)
+	shell.patience = time.Second
+	shell.TellWhatWorked(func(purpose, line string) { told = append(told, purpose+": "+line) })
+	for _, line := range []string{"true", "false", "sleep 30"} {
+		if _, err := toolstest.Do(t, shell, command(t, line)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// One that keeps running, such as a server, works too.
+	if got := strings.Join(told, ", "); got != "try it: true, try it: sleep 30" {
+		t.Errorf("told about %q", got)
 	}
 }

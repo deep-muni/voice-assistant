@@ -3,7 +3,8 @@ namespace Jarvis.Desktop.Core;
 /// <summary>Everything the rules need from the computer. The Native folder of ../windows connects each to Windows, and the tests stand in for them.</summary>
 public sealed record Ports(
     IWindowSystem Windows, IScreenReader Reader, IKeys Keys, IMouse Mouse, IPen Pen, ICamera Camera, ILetterReader Letters, IAppFolder Apps, IWebBrowser Browser,
-    IBrowserList Browsers, IDesktopList Desktops, IWallpapers Wallpapers, IVolume Volume, IMicrophoneLog Microphone, ISpeakerRecorder Speakers, IClock Clock);
+    IBrowserList Browsers, IDesktopList Desktops, IWallpapers Wallpapers, IVolume Volume, IMicrophoneLog Microphone, ISpeakerRecorder Speakers, IClock Clock,
+    IMediaPlayers Players);
 
 public enum Showing
 {
@@ -230,6 +231,29 @@ public interface IVolume
 {
     float Level { get; set; }
     void Mute(bool isMuted);
+}
+
+public enum MediaChange
+{
+    Pause,
+    Play,
+    Next,
+    Previous,
+}
+
+/// <summary>Something that plays music or videos, or did.</summary>
+public interface IMediaPlayer
+{
+    bool IsPlaying { get; }
+
+    /// <summary>False when it did not do that.</summary>
+    bool Change(MediaChange how);
+}
+
+public interface IMediaPlayers
+{
+    /// <summary>The one used last comes first.</summary>
+    IReadOnlyList<IMediaPlayer> All();
 }
 
 /// <summary>An app that used the microphone, by its name or path, and when it stopped. 0 means that it did not.</summary>

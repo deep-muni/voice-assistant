@@ -76,6 +76,7 @@ var steps = []func(t *testing.T, h *Helper) (any, error){
 		}
 		return []any{picture.Image.At(0, 0), picture.Image.At(1, 0), picture.Texts[0].Text, picture.Texts[0].Place.Dx()}, nil
 	},
+	func(t *testing.T, h *Helper) (any, error) { return nil, h.ControlMedia(t.Context(), "pause") },
 }
 
 var (

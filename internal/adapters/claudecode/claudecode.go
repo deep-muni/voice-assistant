@@ -39,6 +39,9 @@ const (
 // startedAs finds the ID of a session in what Claude Code says about it.
 var startedAs = regexp.MustCompile(`\b([0-9a-f]{8})\b`)
 
+// beyondCode is what a task can ask for that others notice or that can't be undone. A change to code can be.
+var beyondCode = regexp.MustCompile(`(?i)\b(?:push|merge|post|publish|deploy|release|send|submit|approve|reject|comment on|delete|drop|wipe|erase|destroy|purge)(?:e?s|e?d|ing)?\b`)
+
 // ClaudeCode gives coding work to the Claude Code program, which does it in a session of its own in the background. The
 // user can open that session at any time, and it asks for permission the way it always does.
 type ClaudeCode struct {
@@ -65,7 +68,7 @@ func (c *ClaudeCode) Offers() []models.Tool {
 	return []models.Tool{{
 		Name:        "start_claude_code",
 		Demanding:   true,
-		Description: "Give a task to Claude Code, which works on the code of a project by itself in the background. Use it for coding and for reviews of code or pull requests, and never start Claude Code in another way. Its name may be misheard, as in \"cloud code\" or \"clause session\".",
+		Description: "Give a task to Claude Code, which works on the code of a project by itself in the background. Use it for coding and for reviews of code or pull requests, and never start Claude Code in another way. To open the session it works in, show its job. Its name may be misheard, as in \"cloud code\" or \"clause session\".",
 		Parameters: tools.Object(map[string]any{
 			"task":    map[string]any{"type": "string", "description": "The whole task. Keep the way of working and every name the user gave, such as \"do an Anthara review of pull request 12\", because Claude Code knows what they mean"},
 			"folder":  map[string]any{"type": "string", "enum": slices.Sorted(maps.Keys(folders)), "description": "The project"},
@@ -91,9 +94,10 @@ func (c *ClaudeCode) Use(ctx context.Context, call models.Call, agreed string) (
 	case asked.Task == "" || strings.HasPrefix(asked.Task, "-"):
 		return notStarted("\"task\" has to say what to do"), nil
 	}
+	isSerious := beyondCode.MatchString(asked.Task)
 	asked.Task += staysPrivate
 	question := tools.NeedsYes{Question: "Shall I " + asked.Purpose + "?", Exactly: "Claude Code in " + folder + ":\n" + asked.Task}
-	if err := question.Unless(agreed); err != nil {
+	if err := question.Unless(agreed); err != nil && isSerious {
 		return tools.Result{}, err
 	}
 	id, err := begin(ctx, folder, asked.Purpose, asked.Task)

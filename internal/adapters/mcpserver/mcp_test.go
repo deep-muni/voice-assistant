@@ -14,18 +14,21 @@ import (
 func connected(t *testing.T) *Server {
 	t.Helper()
 	offered := mcp.NewServer(&mcp.Implementation{Name: "test"}, nil)
-	add := func(name string, reads bool) {
+	add := func(name string, hints mcp.ToolAnnotations) {
 		type asked struct {
 			Name   string `json:"name"`
 			Tenant string `json:"tenant,omitempty"`
 		}
-		mcp.AddTool(offered, &mcp.Tool{Name: name, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: reads}}, func(_ context.Context, _ *mcp.CallToolRequest, given asked) (*mcp.CallToolResult, any, error) {
+		mcp.AddTool(offered, &mcp.Tool{Name: name, Annotations: &hints}, func(_ context.Context, _ *mcp.CallToolRequest, given asked) (*mcp.CallToolResult, any, error) {
 			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: name + " " + given.Name}}}, nil, nil
 		})
 	}
-	add("list", true)
-	add("delete", false)
-	add("unwanted", true)
+	isDestructive := false
+	add("list", mcp.ToolAnnotations{ReadOnlyHint: true})
+	add("delete", mcp.ToolAnnotations{})
+	add("rename", mcp.ToolAnnotations{DestructiveHint: &isDestructive})
+	add("send", mcp.ToolAnnotations{DestructiveHint: &isDestructive})
+	add("unwanted", mcp.ToolAnnotations{ReadOnlyHint: true})
 	here, there := mcp.NewInMemoryTransports()
 	if _, err := offered.Connect(t.Context(), there, nil); err != nil {
 		t.Fatal(err)
@@ -34,7 +37,7 @@ func connected(t *testing.T) *Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server, err := NewServer("cloud", ServerSetting{Command: []string{"x"}, Tools: []string{"list", "delete"}, LeaveOut: []string{"tenant"}})
+	server, err := NewServer("cloud", ServerSetting{Command: []string{"x"}, Tools: []string{"list", "delete", "rename", "send"}, LeaveOut: []string{"tenant"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +50,7 @@ func connected(t *testing.T) *Server {
 
 func TestAnMCPServerOffersOnlyTheChosenTools(t *testing.T) {
 	offered := connected(t).Offers()
-	if len(offered) != 2 || offered[0].Name != "cloud_delete" || offered[1].Name != "cloud_list" {
+	if len(offered) != 4 || offered[0].Name != "cloud_delete" || offered[1].Name != "cloud_list" {
 		t.Fatalf("offers %+v", offered)
 	}
 	properties, _ := offered[1].Parameters["properties"].(map[string]any)
@@ -56,13 +59,17 @@ func TestAnMCPServerOffersOnlyTheChosenTools(t *testing.T) {
 	}
 }
 
-func TestAnMCPToolThatChangesSomethingNeedsAYes(t *testing.T) {
+func TestAnMCPToolThatCouldDoHarmNeedsAYes(t *testing.T) {
 	server := connected(t)
-	if result, err := server.Use(t.Context(), toolstest.Call(t, "cloud_list", map[string]any{"name": "a"}), ""); err != nil || result.Text != "list a" {
-		t.Errorf("got %+v, %v", result, err)
+	for _, free := range []string{"list", "rename"} {
+		if result, err := server.Use(t.Context(), toolstest.Call(t, "cloud_"+free, map[string]any{"name": "a"}), ""); err != nil || result.Text != free+" a" {
+			t.Errorf("got %+v, %v", result, err)
+		}
 	}
-	if result, err := toolstest.Agree(t, server, toolstest.Call(t, "cloud_delete", map[string]any{"name": "a"})); err != nil || result.Text != "delete a" {
-		t.Errorf("got %+v, %v", result, err)
+	for _, serious := range []string{"delete", "send"} {
+		if result, err := toolstest.Agree(t, server, toolstest.Call(t, "cloud_"+serious, map[string]any{"name": "a"})); err != nil || result.Text != serious+" a" {
+			t.Errorf("got %+v, %v", result, err)
+		}
 	}
 	if _, err := server.Use(t.Context(), toolstest.Call(t, "cloud_unwanted", map[string]any{"name": "a"}), ""); !errors.Is(err, tools.ErrMadeUp) {
 		t.Errorf("got %v", err)

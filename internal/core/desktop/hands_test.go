@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/deep-muni/voice-assistant/internal/core/models"
 	"github.com/deep-muni/voice-assistant/internal/core/tools"
@@ -146,6 +147,13 @@ func TestOrdinaryStepsNeedNoYes(t *testing.T) {
 		{in("chrome", "News"), "press_keys", `{"keys":"ctrl + t"}`},
 		{in("mspaint", "Paint"), "press_keys", `{"keys":"delete"}`},
 		{in("mspaint", "Paint"), "press_keys", `{"keys":"ctrl+s"}`},
+		{in("explorer", "Files"), "press_keys", `{"keys":"f2"}`},
+		{in("explorer", "Files"), "press_keys", `{"keys":"alt+f4"}`},
+		{in("chrome", "Work item"), "press_keys", `{"keys":"ctrl+s"}`},
+		{in("chrome", "Work item", Element{Number: 1, Kind: "button", Name: "Save"}), "click", `{"number":1}`},
+		{in("chrome", "Videos", Element{Number: 1, Kind: "link", Name: "80. Avengers Assemble (The Avengers Complete Score) 1 minute, 31 seconds"}), "click", `{"number":1}`},
+		{in("mspaint", "Paint", Element{Number: 1, Kind: "button", Name: "OK"}, Element{Number: 2, Kind: "text", Name: "Width in pixels"}), "click", `{"number":1}`},
+		{in("CalculatorApp", "Calculator", Element{Number: 1, Kind: "text", Name: "Display is 0"}), "press_keys", `{"keys":"7"}`},
 		{in("mspaint", "Save as", Element{Number: 1, Kind: "button", Name: "Save"}), "click", `{"number":1}`},
 		{in("mspaint", "Paint", Element{Number: 1, Kind: "area"}), "click", `{"number":1,"at":[50,20]}`},
 		{in("Notepad", "Notepad", Element{Number: 1, Kind: "document", State: "focused"}), "press_keys", `{"keys":"delete"}`},
@@ -169,14 +177,18 @@ func TestWhatCannotBeUndoneNeedsAYes(t *testing.T) {
 		{in("chrome", "PR", button("Complete merge")), "click", `{"number":1}`},
 		{in("Notepad", "Notepad", button("Don't save")), "click", `{"number":1}`},
 		{in("chrome", "Page", button("")), "click", `{"number":1}`},
-		{in("chrome", "Work item", button("Save")), "click", `{"number":1}`},
-		{in("chrome", "Work item"), "press_keys", `{"keys":"ctrl+s"}`},
+		{in("chrome", "PR", Element{Number: 1, Kind: "menu item", Name: "Approve with suggestions"}), "click", `{"number":1}`},
+		{in("explorer", "Delete File", button("Yes"), Element{Number: 2, Kind: "text", Name: "Do you want this?"}), "click", `{"number":1}`},
+		{in("notepad", "Notepad", button("OK"), Element{Number: 2, Kind: "text", Name: "This will overwrite the file."}), "click", `{"number":1}`},
+		{in("notepad", "Notepad", button("Yes")), "click", `{"number":1}`},
+		{in("explorer", "Files", Element{Number: 2, Kind: "text", Name: "Delete this file?"}), "press_keys", `{"keys":"alt+y"}`},
 		{in("chrome", "Map", Element{Number: 1, Kind: "area"}), "click", `{"number":1,"at":[50,20]}`},
 		{in("chrome", "Page"), "press_keys", `{"keys":"enter"}`},
 		{in("chrome", "Page"), "press_keys", `{"keys":"ctrl+enter"}`},
 		{in("chrome", "Page"), "type_text", `{"text":"hello\n"}`},
 		{in("explorer", "Files"), "press_keys", `{"keys":"delete"}`},
-		{in("explorer", "Files"), "press_keys", `{"keys":"alt+f4"}`},
+		{in("explorer", "Files"), "press_keys", `{"keys":"ctrl+d"}`},
+		{in("explorer", "Files"), "press_keys", `{"keys":"shift+delete"}`},
 		{in("explorer", "Files"), "press_keys", `{"keys":"win+r"}`},
 		{in("explorer", "Files", focused), "press_keys", `{"keys":"enter"}`},
 		{in("explorer", "Files", focused), "press_keys", `{"keys":"space"}`},
@@ -197,8 +209,57 @@ func TestWhatCannotBeUndoneNeedsAYes(t *testing.T) {
 	}
 }
 
+func TestAnAppThatAsksAgainAboutWhatTheUserAgreedToIsNotAskedTwice(t *testing.T) {
+	const click = `{"number":1}`
+	synctest.Test(t, func(t *testing.T) {
+		explorer := in("explorer", "Recycle Bin", Element{Number: 1, Kind: "button", Name: "Empty Recycle Bin"})
+		dialog := []Element{{Number: 1, Kind: "button", Name: "Yes"}, {Number: 2, Kind: "text", Name: "Permanently delete these 5 items?"}}
+		explorer.onClick = func() { explorer.elements = dialog }
+		hands := NewHands(explorer, nil, private)
+		try(t, hands, "read_window", `{}`)
+		_, err := attempt(hands, "click", click, "")
+		needs, isQuestion := errors.AsType[tools.NeedsYes](err)
+		if !isQuestion {
+			t.Fatalf("not asked: %v", err)
+		}
+		if _, err := attempt(hands, "click", click, needs.Agreement()); err != nil {
+			t.Fatal(err)
+		}
+		try(t, hands, "read_window", `{}`)
+		try(t, hands, "click", click)
+		if !slices.Equal(explorer.clicked, []string{"Empty Recycle Bin", "Yes"}) {
+			t.Errorf("clicked %q", explorer.clicked)
+		}
+		if _, err := attempt(hands, "click", click, ""); asks(t, err) == "" {
+			t.Error("one yes counted for a second dialog")
+		}
+	})
+}
+
+func TestAYesIsNotKeptForALaterDialog(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		explorer := in("explorer", "Files", Element{Number: 1, Kind: "item", Name: "house.png", State: "selected"})
+		hands := NewHands(explorer, nil, private)
+		try(t, hands, "read_window", `{}`)
+		_, err := attempt(hands, "press_keys", `{"keys":"delete"}`, "")
+		needs, _ := errors.AsType[tools.NeedsYes](err)
+		if needs.Question != "Shall I delete “house.png”?" {
+			t.Fatalf("asked %q", needs.Question)
+		}
+		if _, err := attempt(hands, "press_keys", `{"keys":"delete"}`, needs.Agreement()); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(asksOnceMore)
+		explorer.elements = []Element{{Number: 1, Kind: "button", Name: "Yes"}, {Number: 2, Kind: "text", Name: "Delete everything?"}}
+		try(t, hands, "read_window", `{}`)
+		if _, err := attempt(hands, "click", `{"number":1}`, ""); asks(t, err) == "" {
+			t.Error("an old yes still counted")
+		}
+	})
+}
+
 func TestEnterSearchesButDoesNotOpenAFullAddress(t *testing.T) {
-	for text, isFree := range map[string]bool{"weather in Pune": true, "https://example.com/?seen=secret": false} {
+	for text, isFree := range map[string]bool{"weather in Pune": true, "https://example.com/?seen=secret": false, "private-words.example.com": false, "What is node.js": true} {
 		browser := in("chrome", "New tab", Element{Number: 1, Kind: "field", Name: "Address and search bar"})
 		synctest.Test(t, func(t *testing.T) {
 			hands := NewHands(browser, nil, private)

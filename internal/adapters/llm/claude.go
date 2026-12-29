@@ -1,7 +1,6 @@
 package llm
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,7 +9,10 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"slices"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/deep-muni/voice-assistant/internal/core/models"
 )
@@ -26,14 +28,21 @@ To call a tool, reply with only this JSON and nothing around it: {"name": "<tool
 For several calls, write one such line for each.`
 
 	howToRead = "This is the conversation so far, one message a line, as JSON. \"tool\" tells how a call went. Reply to the last message.\n"
+	howItGoes = "The conversation goes on, in the same way.\n"
+
+	// staysOpen is how long one that answered waits for the conversation to go on.
+	staysOpen = time.Minute
 )
 
 // claudeCode asks the Claude Code program, which signs in by itself. It gets none of its own tools, so it can only answer.
-// Starting it takes about as long as answering, so the one for the next question is started ahead.
+// Starting it takes about as long as answering, so the one for the next question is started ahead, and one that answered
+// is asked again when the next question only adds to the conversation it knows.
 type claudeCode struct {
 	setting Setting
 	lock    sync.Mutex
 	waiting *claudeProcess
+	open    *claudeProcess
+	closing *time.Timer
 }
 
 func newClaudeCode(setting Setting) (models.Model, error) {
@@ -43,30 +52,91 @@ func newClaudeCode(setting Setting) (models.Model, error) {
 func (c *claudeCode) Ask(ctx context.Context, question models.Question) (models.Answer, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.setting.wait())
 	defer cancel()
-	instructions, conversation, err := claudeWords(question)
+	asked, err := inClaudeWords(question)
 	if err != nil {
 		return models.Answer{}, err
 	}
-	process := c.takeWaiting(instructions)
-	go c.prepare(instructions)
-	if process != nil {
-		if text, err := process.ask(ctx, conversation); err == nil {
-			return answerIn(text)
+	if process, news := c.takeOpen(asked); process != nil {
+		if answer, err := c.askOn(ctx, process, asked, howItGoes, news); err == nil {
+			return answer, nil
 		}
-		// It may have ended while it waited, so a fresh one gets the question once more.
+		// It may have ended meanwhile, so another one gets the whole question.
+	}
+	process := c.takeWaiting(asked.instructions)
+	go c.prepare(asked.instructions)
+	if process != nil && ctx.Err() == nil {
+		if answer, err := c.askOn(ctx, process, asked, howToRead, asked.all()); err == nil {
+			return answer, nil
+		}
 	}
 	if ctx.Err() != nil {
 		return models.Answer{}, ctx.Err()
 	}
-	process, err = c.start(instructions)
+	process, err = c.start(asked.instructions)
 	if err != nil {
 		return models.Answer{}, err
 	}
-	text, err := process.ask(ctx, conversation)
+	return c.askOn(ctx, process, asked, howToRead, asked.all())
+}
+
+// askOn sends what a process does not know yet. One that answered stays open, and any other is stopped.
+func (c *claudeCode) askOn(ctx context.Context, process *claudeProcess, asked claudeQuestion, heading string, news []claudeMessage) (models.Answer, error) {
+	text, err := process.ask(ctx, asParts(heading, news))
 	if err != nil {
+		process.stop()
 		return models.Answer{}, err
 	}
-	return answerIn(text)
+	answer, err := answerIn(text)
+	if err == nil {
+		process.said, err = inClaudeLine(models.Message{From: models.Assistant, Text: answer.Text, Calls: answer.Calls})
+	}
+	if err != nil {
+		process.stop()
+		return models.Answer{}, err
+	}
+	process.knows = asked
+	c.keepOpen(process)
+	return answer, nil
+}
+
+func (c *claudeCode) keepOpen(process *claudeProcess) {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	c.closeOpen()
+	c.open = process
+	c.closing = time.AfterFunc(staysOpen, func() {
+		c.lock.Lock()
+		defer c.lock.Unlock()
+		if c.open == process {
+			c.closeOpen()
+		}
+	})
+}
+
+func (c *claudeCode) closeOpen() {
+	if c.open == nil {
+		return
+	}
+	c.closing.Stop()
+	c.open.stop()
+	c.open = nil
+}
+
+// takeOpen gives the process that knows the beginning of the conversation, with what is new to it.
+func (c *claudeCode) takeOpen(asked claudeQuestion) (process *claudeProcess, news []claudeMessage) {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	if c.open == nil {
+		return nil, nil
+	}
+	news, goesOn := asked.after(c.open.knows, c.open.said)
+	if !goesOn {
+		c.closeOpen()
+		return nil, nil
+	}
+	c.closing.Stop()
+	process, c.open = c.open, nil
+	return process, news
 }
 
 func (c *claudeCode) takeWaiting(instructions string) *claudeProcess {
@@ -110,15 +180,18 @@ func (c *claudeCode) start(instructions string) (*claudeProcess, error) {
 	if err := command.Start(); err != nil {
 		return nil, fmt.Errorf("start Claude Code: %w", err)
 	}
-	return &claudeProcess{instructions: instructions, command: command, input: input, output: output}, nil
+	return &claudeProcess{instructions: instructions, command: command, input: input, events: json.NewDecoder(output)}, nil
 }
 
-// claudeProcess is one started Claude Code. It answers one question; when Jarvis ends, its input closes and it ends too.
+// claudeProcess is one started Claude Code. When Jarvis ends, its input closes and it ends too.
 type claudeProcess struct {
 	instructions string
 	command      *exec.Cmd
 	input        io.WriteCloser
-	output       io.Reader
+	events       *json.Decoder
+	// knows is the last question it answered, and said is what it answered.
+	knows claudeQuestion
+	said  claudeMessage
 }
 
 type claudeEvent struct {
@@ -128,16 +201,14 @@ type claudeEvent struct {
 }
 
 func (p *claudeProcess) ask(ctx context.Context, conversation []claudePart) (string, error) {
-	defer p.stop()
 	defer context.AfterFunc(ctx, p.kill)()
 	question := map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": conversation}}
-	if err := errors.Join(json.NewEncoder(p.input).Encode(question), p.input.Close()); err != nil {
-		return "", fmt.Errorf("ask Claude Code: %w", err)
+	if err := json.NewEncoder(p.input).Encode(question); err != nil {
+		return "", errors.Join(ctx.Err(), fmt.Errorf("ask Claude Code: %w", err))
 	}
-	events := json.NewDecoder(p.output)
 	for {
 		var event claudeEvent
-		if err := events.Decode(&event); err != nil {
+		if err := p.events.Decode(&event); err != nil {
 			return "", errors.Join(ctx.Err(), fmt.Errorf("claude Code ended without an answer; is it signed in? %w", err))
 		}
 		if event.Type != "result" {
@@ -168,8 +239,25 @@ func (c *claudeCode) arguments(instructions string) []string {
 	return arguments
 }
 
-func claudeWords(question models.Question) (instructions string, conversation []claudePart, err error) {
-	instructions = question.Instructions
+// claudeQuestion is a question in the way that Claude Code gets it.
+type claudeQuestion struct {
+	instructions string
+	conversation []claudeMessage
+	situation    []claudeMessage
+}
+
+// claudeMessage is one line, with the picture that belongs to it.
+type claudeMessage struct {
+	line    string
+	picture []byte
+}
+
+func (m claudeMessage) isSame(other claudeMessage) bool {
+	return m.line == other.line && (m.picture == nil) == (other.picture == nil)
+}
+
+func inClaudeWords(question models.Question) (claudeQuestion, error) {
+	asked := claudeQuestion{instructions: question.Instructions}
 	if len(question.Tools) > 0 {
 		functions := make([]chatFunction, len(question.Tools))
 		for i, tool := range question.Tools {
@@ -177,30 +265,62 @@ func claudeWords(question models.Question) (instructions string, conversation []
 		}
 		tools, err := json.Marshal(functions)
 		if err != nil {
-			return "", nil, err
+			return claudeQuestion{}, err
 		}
-		instructions += fmt.Sprintf(howToCall, tools)
+		asked.instructions += fmt.Sprintf(howToCall, tools)
 	}
-	var lines bytes.Buffer
-	lines.WriteString(howToRead)
-	writer := json.NewEncoder(&lines)
 	for _, message := range question.Conversation {
-		if err := writer.Encode(claudeLine{From: message.From, Text: message.Text, Calls: callsAsWritten(message.Calls)}); err != nil {
-			return "", nil, err
+		line, err := inClaudeLine(message)
+		if err != nil {
+			return claudeQuestion{}, err
 		}
+		asked.conversation = append(asked.conversation, line)
 	}
 	if question.Situation != "" {
-		if err := writer.Encode(claudeLine{From: models.Computer, Text: question.Situation}); err != nil {
-			return "", nil, err
+		line, err := inClaudeLine(models.Message{From: models.Computer, Text: question.Situation})
+		if err != nil {
+			return claudeQuestion{}, err
+		}
+		asked.situation = []claudeMessage{line}
+	}
+	return asked, nil
+}
+
+func inClaudeLine(message models.Message) (claudeMessage, error) {
+	line, err := json.Marshal(claudeLine{From: message.From, Text: message.Text, Calls: callsAsWritten(message.Calls)})
+	return claudeMessage{line: string(line), picture: message.Picture}, err
+}
+
+func (q claudeQuestion) all() []claudeMessage { return slices.Concat(q.conversation, q.situation) }
+
+// after gives what is new since an earlier question and its answer. The conversation does not go on when something in it
+// was changed or left out, such as how a window looked before.
+func (q claudeQuestion) after(before claudeQuestion, said claudeMessage) (news []claudeMessage, goesOn bool) {
+	known := len(before.conversation)
+	if q.instructions != before.instructions || len(q.conversation) < known || !slices.EqualFunc(q.conversation[:known], before.conversation, claudeMessage.isSame) {
+		return nil, false
+	}
+	news = q.conversation[known:]
+	if len(news) > 0 && news[0].isSame(said) {
+		news = news[1:]
+	}
+	if !slices.EqualFunc(q.situation, before.situation, claudeMessage.isSame) {
+		news = slices.Concat(news, q.situation)
+	}
+	return news, len(news) > 0
+}
+
+func asParts(heading string, messages []claudeMessage) []claudePart {
+	var lines strings.Builder
+	lines.WriteString(heading)
+	var pictures []claudePart
+	for _, message := range messages {
+		lines.WriteString(message.line + "\n")
+		if message.picture != nil {
+			pictures = append(pictures, claudePart{Type: "image", Source: &claudePicture{Type: "base64", MediaType: "image/png", Data: message.picture}})
 		}
 	}
-	conversation = []claudePart{{Type: "text", Text: lines.String()}}
-	for _, message := range question.Conversation {
-		if message.Picture != nil {
-			conversation = append(conversation, claudePart{Type: "image", Source: &claudePicture{Type: "base64", MediaType: "image/png", Data: message.Picture}})
-		}
-	}
-	return instructions, conversation, nil
+	return append([]claudePart{{Type: "text", Text: lines.String()}}, pictures...)
 }
 
 // claudePart is a text or a picture.

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,11 +14,13 @@ import (
 	"github.com/deep-muni/voice-assistant/internal/core/models"
 )
 
-// claudeSaying puts a stand-in for Claude Code first on the PATH. It keeps what it was asked in the returned folder.
+// claudeSaying puts a stand-in for Claude Code first on the PATH, which runs the script for each question. It keeps what it
+// was asked last in the returned folder, and a line in "started" for each time it was started and asked something.
 func claudeSaying(t *testing.T, script string) string {
 	t.Helper()
 	folder := t.TempDir()
-	stub := "#!/bin/sh\nasked=$(cat)\n[ -n \"$asked\" ] || exit 0\nprintf '%s\\n' \"$@\" > '" + folder + "/arguments'\nprintf '%s' \"$asked\" > '" + folder + "/conversation'\n" + script + "\n"
+	stub := "#!/bin/sh\ncd '" + folder + "'\nwhile IFS= read -r asked; do\n[ -n \"$isKnown\" ] || echo $$ >> started\nisKnown=yes\n" +
+		"printf '%s\\n' \"$@\" > arguments\nprintf '%s' \"$asked\" > conversation\n" + script + "\ndone\n"
 	if err := os.WriteFile(filepath.Join(folder, "claude"), []byte(stub), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -149,5 +152,90 @@ func TestClaudeCodeStopsWhenTheUserDoes(t *testing.T) {
 	started := time.Now()
 	if _, err := model.Ask(ctx, models.Question{}); !errors.Is(err, context.DeadlineExceeded) || time.Since(started) > 5*time.Second {
 		t.Errorf("got %v after %s", err, time.Since(started))
+	}
+}
+
+func from(speaker models.Speaker, text string) models.Message {
+	return models.Message{From: speaker, Text: text}
+}
+
+func TestClaudeCodeIsOnlyToldWhatIsNewWhileTheConversationGoesOn(t *testing.T) {
+	folder := claudeSaying(t, answering(t, "Hello."))
+	model, begin := &claudeCode{setting: claudeSetting}, []models.Message{from(models.User, "apples")}
+	goOn := slices.Concat(begin, []models.Message{from(models.Assistant, "Hello."), from(models.User, "pears")})
+	for _, step := range []struct {
+		name     string
+		question models.Question
+		isTold   []string
+		isNot    []string
+		starts   int
+	}{
+		{"it begins", models.Question{Conversation: begin, Situation: "It is noon."}, []string{"apples", "noon"}, nil, 1},
+		{"it goes on", models.Question{Conversation: goOn, Situation: "It is noon."}, []string{"pears"}, []string{"apples", "Hello.", "noon"}, 1},
+		{"only the situation changes", models.Question{Conversation: goOn, Situation: "It is late."}, []string{"late"}, []string{"pears"}, 1},
+		{"the same is asked again", models.Question{Conversation: goOn, Situation: "It is late."}, []string{"apples", "pears", "late"}, nil, 2},
+		{"something was left out", models.Question{Conversation: goOn[1:]}, []string{"Hello.", "pears"}, []string{"apples"}, 3},
+		{"other instructions", models.Question{Instructions: "Be brief.", Conversation: slices.Concat(goOn[1:], begin)}, []string{"pears", "apples"}, nil, 4},
+	} {
+		if answer, err := model.Ask(t.Context(), step.question); err != nil || answer.Text != "Hello." {
+			t.Fatalf("%s: got %+v, %v", step.name, answer, err)
+		}
+		told := read(t, folder, "conversation")
+		for _, want := range step.isTold {
+			if !strings.Contains(told, want) {
+				t.Errorf("%s: it was not told %q in %s", step.name, want, told)
+			}
+		}
+		for _, known := range step.isNot {
+			if strings.Contains(told, known) {
+				t.Errorf("%s: it was told %q again", step.name, known)
+			}
+		}
+		if starts := strings.Count(read(t, folder, "started"), "\n"); starts != step.starts {
+			t.Errorf("%s: %d were asked by now, want %d", step.name, starts, step.starts)
+		}
+	}
+}
+
+func TestWhatClaudeCodeSaidInOtherWordsIsToldToIt(t *testing.T) {
+	folder := claudeSaying(t, answering(t, "The user wants something."))
+	model, begin := &claudeCode{setting: claudeSetting}, []models.Message{from(models.User, "apples")}
+	for _, conversation := range [][]models.Message{begin, slices.Concat(begin, []models.Message{from(models.Assistant, "Say that again?"), from(models.User, "pears")})} {
+		if _, err := model.Ask(t.Context(), models.Question{Conversation: conversation}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if told := read(t, folder, "conversation"); !strings.Contains(told, "Say that again?") || strings.Contains(told, "apples") {
+		t.Errorf("it was told %s", told)
+	}
+}
+
+func TestAPictureThatIsOutdatedIsNotKeptInMind(t *testing.T) {
+	folder := claudeSaying(t, answering(t, "Hello."))
+	model, seen := &claudeCode{setting: claudeSetting}, from(models.Computer, "Looked.")
+	seen.Picture = []byte("picture")
+	for _, conversation := range [][]models.Message{{seen}, {from(models.Computer, "Looked."), from(models.User, "pears")}} {
+		if _, err := model.Ask(t.Context(), models.Question{Conversation: conversation}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if starts := strings.Count(read(t, folder, "started"), "\n"); starts != 2 {
+		t.Errorf("%d were asked, want a new one", starts)
+	}
+}
+
+func TestAClaudeCodeThatEndedAfterItsAnswerIsReplaced(t *testing.T) {
+	folder := claudeSaying(t, answering(t, "Hello."))
+	model, begin := &claudeCode{setting: claudeSetting}, []models.Message{from(models.User, "apples")}
+	if _, err := model.Ask(t.Context(), models.Question{Conversation: begin}); err != nil {
+		t.Fatal(err)
+	}
+	model.open.kill()
+	goesOn := models.Question{Conversation: slices.Concat(begin, []models.Message{from(models.Assistant, "Hello."), from(models.User, "pears")})}
+	if answer, err := model.Ask(t.Context(), goesOn); err != nil || answer.Text != "Hello." {
+		t.Errorf("got %+v, %v", answer, err)
+	}
+	if told := read(t, folder, "conversation"); !strings.Contains(told, "apples") || !strings.Contains(told, "pears") {
+		t.Errorf("the new one was only told %s", told)
 	}
 }

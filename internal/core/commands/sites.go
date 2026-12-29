@@ -25,11 +25,22 @@ func (s Sites) Names() []string {
 	return names
 }
 
+var spokenAddress = regexp.MustCompile(`^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}$`)
+
+// fileName ends like a file or a program, such as "services.msc". No website does.
+var fileName = regexp.MustCompile(`\.(?:exe|msc|cpl|msi|bat|cmd|lnk|dll|txt|log|docx?|xlsx?|pptx?|pdf|csv|json|ya?ml|toml|ini|html?|js|png|jpe?g)$`)
+
+// IsAddress reports whether a name is the address of a website, such as "bbc.com".
+func IsAddress(name string) bool {
+	name = strings.ToLower(name)
+	return spokenAddress.MatchString(name) && !fileName.MatchString(name)
+}
+
 // Reader understands everyday requests, including those that name one of its sites.
 type Reader struct{ rules []rule }
 
 func NewReader(sites Sites) *Reader {
-	return &Reader{rules: slices.Concat(firstRules, searching(sites), lastRules)}
+	return &Reader{rules: slices.Concat(remindingRules, firstRules, searching(sites), lastRules)}
 }
 
 func searching(sites Sites) []rule {

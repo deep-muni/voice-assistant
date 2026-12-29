@@ -19,6 +19,7 @@ const (
 	Arrange         Kind = "arrange window"
 	SwitchDesktop   Kind = "switch desktop"
 	ChangeVolume    Kind = "change volume"
+	ControlMedia    Kind = "control media"
 	ListWindows     Kind = "list windows"
 	TellTime        Kind = "tell time"
 	TellDate        Kind = "tell date"
@@ -40,6 +41,10 @@ type Command struct {
 const (
 	longestName  = 4
 	mostCommands = 5
+
+	// playing is what "the music" can be. Without an article, "play music" is a search for some.
+	playing = `(?:the|this|that|my) (?:music|song|track|video|playback|movie|film|podcast|episode)`
+	skipped = `(?:song|track|video|episode)`
 
 	level = `(\d{1,3}|half|full|maximum|max|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?: ?%| percent)?`
 )
@@ -66,13 +71,18 @@ var namedNumbers = map[string]string{"one": "1", "two": "2", "three": "3", "four
 
 type rule struct {
 	wording *regexp.Regexp
-	build   func(words []string) Command
+	// build gives a command without a kind when the words fit but say something else.
+	build func(words []string) Command
 }
 
 var firstRules = []rule{
 	{regexp.MustCompile(`^(?:what(?:'s| is) the time|what time is it|tell me the time)(?: now| right now)?$`), always(Command{Kind: TellTime})},
 	{regexp.MustCompile(`^(?:what(?:'s| is) (?:the date|today's date|the date today)|what day is it|what(?:'s| is) today)$`), always(Command{Kind: TellDate})},
 	{regexp.MustCompile(`^(?:what(?:'s| is) open|which (?:windows|apps) are open|what (?:windows|apps) are open|list (?:the |my )?(?:open )?windows)$`), always(Command{Kind: ListWindows})},
+	{regexp.MustCompile(`^(?:pause|(?:pause|stop) (?:playing )?(?:music|` + playing + `)|pause (?:it|this)|stop playing)$`), always(Command{Kind: ControlMedia, Value: "pause"})},
+	{regexp.MustCompile(`^(?:resume|unpause|(?:resume|unpause|continue) (?:playing )?(?:music|` + playing + `)|(?:unpause|resume) (?:it|this)|continue playing|play ` + playing + `(?: again)?)$`), always(Command{Kind: ControlMedia, Value: "play"})},
+	{regexp.MustCompile(`^(?:(?:(?:play|skip to|go to) )?(?:the )?next ` + skipped + `|skip (?:the |this )?` + skipped + `)$`), always(Command{Kind: ControlMedia, Value: "next"})},
+	{regexp.MustCompile(`^(?:(?:play|go (?:back )?to) )?(?:the )?(?:previous|last) ` + skipped + `(?: again)?$`), always(Command{Kind: ControlMedia, Value: "previous"})},
 	{regexp.MustCompile(`^(?:unmute|unmute (?:the )?(?:sound|volume|speakers)|sound on|turn (?:the )?sound (?:back )?on)$`), always(Command{Kind: ChangeVolume, Value: "unmute"})},
 	{regexp.MustCompile(`^(?:mute|mute (?:the )?(?:sound|volume|speakers)|sound off|turn (?:the )?sound off)$`), always(Command{Kind: ChangeVolume, Value: "mute"})},
 	{regexp.MustCompile(`^(?:(?:set|make|put|turn|change|bring) )?(?:the )?(?:volume|sound) (?:up |down )?(?:(?:to|at) )?(?:the )?` + level + `$`), func(words []string) Command {
@@ -137,6 +147,9 @@ func (r *Reader) understandOne(sentence, it string) (Command, bool) {
 			continue
 		}
 		command := rule.build(words)
+		if command.Kind == "" {
+			continue
+		}
 		if command.Kind == SearchWeb && anotherAsk.MatchString(command.Target) {
 			return Command{}, false
 		}

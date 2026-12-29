@@ -35,23 +35,28 @@ timeout_seconds = 60
 [jobs]
 conversation = ["claude", "laptop"]
 
-# What Jarvis may use besides the screen. Changes are only made after your yes, and passwords and keys are never read.
+# What Jarvis may use besides the screen. Your yes is only needed for what deletes, stops or breaks something, or reaches others.
 [tools]
 # Reading, clicking, typing and drawing in any app. What is read goes to the AI model, with passwords, keys and card numbers
-# hidden. Jarvis asks before it sends, deletes, pays or confirms something, and never types passwords. In a terminal it
-# types what you say; a line that does more than look something up runs after your yes.
+# hidden. Jarvis asks before it sends, deletes, pays or installs something, and never types passwords. In a terminal it
+# types and runs what you say, by the same rules as commands.
 hands = true
 # Apps and websites it can open but never looks into, by the app's process name or a part of the window's title.
 never_look_into = ["ms-teams", "Microsoft Teams", "olk", "outlook", "gmail", "whatsapp", "slack", "telegram", "signal", "messenger", "1password", "bitwarden", "keepass", "lastpass", "windows security", "credential"]
-# Commands and scripts in your own shell. Those that only look something up run at once. All others, and looking into files that
-# usually hold passwords or keys, are shown first and need your yes.
+# Commands and scripts in your own shell. They run at once, except for those that delete, stop or break something,
+# reach others or a web address, look into files that usually hold passwords or keys, or hide what they do: these are shown first.
 commands = true
-# Coding work and code reviews for the Claude Code program, if you have it. Each task is shown first and needs your yes. It works
+# Coding work and code reviews for the Claude Code program, if you have it. A task that posts, pushes or deletes needs your yes. It works
 # in the background, only in folders you trusted in Claude Code, and you can open it from the list beside the orb.
 claude_code = true
+# What you tell Jarvis to remember or never to do, and the commands that worked, so that it knows them next time. They are kept in
+# ~/.config/jarvis/memory.toml, where you can change them, and go to the AI model with your requests. Passwords and keys it recognises are never kept.
+memory = true
+# Timers, alarms and reminders. Those not due yet are kept in ~/.config/jarvis/reminders.toml. Jarvis only tells them while it runs.
+reminders = true
 
 # Command-line programs, with the account that is signed in there. Add a block for each one you use; one that is not installed is
-# left out by itself. Whatever is not named under reads needs your yes, and what is named under never is always refused.
+# left out by itself. What is named under reads changes nothing for others; the rest needs your yes, in a shell too, and what is named under never is always refused.
 # reads_with names commands that only read as long as they have no other options than these, or no other value after the =.
 # In a pattern, a * that stands alone is one or more words, and a * inside a word is any part of it. Only the words before the
 # first option count, and a pattern of one word under never fits any of them, or an option.
@@ -64,7 +69,7 @@ environment = { AZURE_CORE_ONLY_SHOW_ERRORS = "true", AZURE_CORE_NO_COLOR = "tru
 
 [programs.gh]
 about = "For GitHub: pull requests, issues, checks and releases."
-reads = ["* list", "* status", "status", "pr view", "pr view *", "pr diff", "pr diff *", "pr checks", "pr checks *", "issue view *", "run view *", "release view", "release view *", "repo view", "repo view *", "search *"]
+reads = ["* list", "* status", "status", "pr view", "pr view *", "pr diff", "pr diff *", "pr checks", "pr checks *", "issue view *", "run view *", "release view", "release view *", "repo view", "repo view *", "search *", "pr checkout *", "repo clone *"]
 reads_with = { "api *" = ["--method=GET", "-X=GET", "--jq", "-q", "--paginate"] }
 never = ["auth *", "*secret*", "*token*", "*-key", "variable *"]
 environment = { GH_PROMPT_DISABLED = "1", NO_COLOR = "1" }

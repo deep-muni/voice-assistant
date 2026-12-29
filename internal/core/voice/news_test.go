@@ -53,3 +53,54 @@ func TestNewsWaitsWhileItWouldDisturb(t *testing.T) {
 		})
 	}
 }
+
+// withNews holds a conversation in which a timer is up. The steps change what the microphone hears.
+func (r *room) withNews(t *testing.T, steps func(hears func(isTalking bool, chunk ...float32))) {
+	synctest.Test(t, func(t *testing.T) {
+		news, sound := make(chan func(context.Context) string, 1), make(chan []float32)
+		news <- func(context.Context) string { return "Your timer is up." }
+		conversation := r.conversation()
+		conversation.News = news
+		go func() {
+			defer close(sound)
+			steps(func(isTalking bool, chunk ...float32) {
+				synctest.Wait()
+				r.speaking = isTalking
+				sound <- chunk
+				time.Sleep(100 * time.Millisecond)
+			})
+			time.Sleep(time.Minute)
+		}()
+		conversation.Hold(t.Context(), sound)
+	})
+}
+
+func TestNewsWaitsForSomeoneWhoBeginsToTalkBeforeItIsSaid(t *testing.T) {
+	r := &room{sentences: []string{"Jarvis, open notepad."}, prepares: time.Second}
+	r.withNews(t, func(hears func(isTalking bool, chunk ...float32)) {
+		hears(false, 0, 0)
+		hears(true, 0, 0)
+		hears(true, 0, 0)
+		hears(false, 0)
+		time.Sleep(5 * time.Second)
+		hears(false, 0, 0)
+	})
+	expectAsked(t, r, "open notepad.")
+	if !slices.Equal(r.said, []string{"Done.", "Your timer is up."}) {
+		t.Errorf("said %q", r.said)
+	}
+}
+
+func TestNewsDoesNotWaitForEver(t *testing.T) {
+	r := &room{prepares: time.Second}
+	r.withNews(t, func(hears func(isTalking bool, chunk ...float32)) {
+		for range mostTimesHeld + 1 {
+			hears(false, 0, 0)
+			hears(true, 0, 0)
+			time.Sleep(2 * time.Second)
+		}
+	})
+	if !slices.Equal(r.said, []string{"Your timer is up."}) {
+		t.Errorf("said %q", r.said)
+	}
+}

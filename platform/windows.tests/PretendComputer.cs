@@ -7,12 +7,12 @@ namespace Jarvis.Desktop.Tests;
 /// clock. Tests change it, let Jarvis do something, and look at what became of it.
 /// </summary>
 internal sealed class PretendComputer : IWindowSystem, IScreenReader, IKeys, IMouse, IPen, ICamera, ILetterReader, IAppFolder, IWebBrowser, IBrowserList,
-    IDesktopList, IWallpapers, IVolume, IMicrophoneLog, ISpeakerRecorder, IClock
+    IDesktopList, IWallpapers, IVolume, IMicrophoneLog, ISpeakerRecorder, IClock, IMediaPlayers
 {
     private static readonly Area Monitor = new(0, 0, 1000, 760);
     private Dictionary<Point, int> ink = [];
 
-    public PretendComputer() => Desktop = new Core.Desktop(new Ports(this, this, this, this, this, this, this, this, this, this, this, this, this, this, this, this));
+    public PretendComputer() => Desktop = new Core.Desktop(new Ports(this, this, this, this, this, this, this, this, this, this, this, this, this, this, this, this, this));
 
     public Core.Desktop Desktop { get; }
 
@@ -163,6 +163,10 @@ internal sealed class PretendComputer : IWindowSystem, IScreenReader, IKeys, IMo
     public bool IsMuted { get; private set; }
     public void Mute(bool isMuted) => IsMuted = isMuted;
 
+    // Music and videos
+    public IReadOnlyList<IMediaPlayer> Players { get; set; } = [];
+    IReadOnlyList<IMediaPlayer> IMediaPlayers.All() => Players;
+
     public MicrophoneUse[]? MicrophoneUses { get; set; }
     IReadOnlyList<MicrophoneUse>? IMicrophoneLog.Read() => MicrophoneUses;
 
@@ -246,5 +250,19 @@ internal sealed class PretendThing(string id, ThingType type) : IThing
     {
         HasFocus = true;
         WhenFocused();
+    }
+}
+
+/// <summary>Plays music as far as anyone can tell.</summary>
+internal sealed class PretendPlayer : IMediaPlayer
+{
+    public bool IsPlaying { get; init; }
+    public bool IsDeaf { get; init; }
+    public List<MediaChange> Told { get; } = [];
+
+    public bool Change(MediaChange how)
+    {
+        Told.Add(how);
+        return !IsDeaf;
     }
 }

@@ -43,6 +43,7 @@
           "texts": [{ "text": "Milk", "isSecret": false, "left": 0, "top": 0, "right": 1, "bottom": 1 }]
         }
       }
-    }
+    },
+    { "request": { "id": 21, "action": "media", "value": "pause" }, "reply": { "id": 21, "error": "Nothing is playing." } }
   ]
 }

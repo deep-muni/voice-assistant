@@ -14,7 +14,7 @@ Say "Jarvis", then say what you want in your own words. No buttons to find, no c
 
 ## What it can do
 
-**Run your desktop.** Open apps and websites, put windows side by side, switch desktops, change the wallpaper, turn the volume up or down.
+**Run your desktop.** Open apps and websites, put windows side by side, switch desktops, change the wallpaper, turn the volume up or down, pause the music.
 
 **Look things up.** The weather, the news, a place on the map, a video to watch. Just ask.
 
@@ -29,6 +29,10 @@ Say "Jarvis", then say what you want in your own words. No buttons to find, no c
 **It answers to its name.** Until you say "Jarvis", it stays out of the way.
 
 **You can just keep talking.** After an answer, go on without saying its name again.
+
+**It keeps time for you.** "Set a timer for 10 minutes" or "remind me at 5 pm to call Mom". Reminders survive a restart.
+
+**It remembers what you tell it.** Say "never open links in Edge" or "remember that the dashboard is Grafana" once. It also remembers the commands that worked, and you can read and change all of it.
 
 **You can interrupt.** Talk over it, and it stops to listen. Say "stand by" or "bye bye" when you are done.
 
@@ -57,9 +61,9 @@ Drag it wherever you like, and it stays there. Point at it to type instead of ta
 
 ![Jarvis asks before it sends a message, and shows two jobs running in the background](.github/images/yes-and-background-work.png)
 
-**Nothing important happens without your yes.** Before Jarvis sends, deletes, pays or changes anything that matters, it shows you exactly what it is about to do and waits. No answer means no.
+**Nothing serious happens without your yes.** Before Jarvis deletes, stops, sends or pays for something, it shows you exactly what it is about to do and waits. No answer means no.
 
-**Simple things just happen.** Looking something up or opening an app needs no permission.
+**Simple things just happen.** Looking something up, running a command or renaming a file needs no permission.
 
 **Your secrets stay secret.** Jarvis never types passwords, hides passwords and keys it comes across, and never looks into your private apps, such as your messages, email and password manager.
 

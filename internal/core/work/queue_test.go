@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 )
 
 // board remembers the latest list, as the screen would show it.
@@ -22,6 +24,15 @@ func (b *board) expect(t *testing.T, want ...string) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("the list shows %q, want %q", got, want)
+	}
+}
+
+func TestTheDayIsNamedWhenItIsNotToday(t *testing.T) {
+	now := time.Date(2026, 12, 29, 9, 0, 0, 0, time.UTC)
+	for at, want := range map[time.Time]string{now.Add(time.Hour): "At 10:00", now.Add(24 * time.Hour): "Wed 30 Dec"} {
+		if said := Due(at, now); !strings.Contains(said, want) {
+			t.Errorf("got %q, want %q", said, want)
+		}
 	}
 }
 

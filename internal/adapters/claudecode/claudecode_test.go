@@ -84,21 +84,22 @@ var review = map[string]any{"task": "/review 12", "folder": "shop", "purpose": "
 
 func (c claudeCode) begins(t *testing.T) {
 	t.Helper()
-	result, err := toolstest.Agree(t, c.ClaudeCode, toolstest.Call(t, "start_claude_code", review))
+	result, err := c.ClaudeCode.Use(t.Context(), toolstest.Call(t, "start_claude_code", review), "")
 	if err != nil || !strings.Contains(result.Text, "as job1") {
 		t.Fatalf("got %+v, %v", result, err)
 	}
 	toolstest.Next(t, c.Running)
 }
 
-func TestClaudeCodeWorksOnlyAfterAYesAndOnlyInTrustedProjects(t *testing.T) {
+func TestClaudeCodeAsksBeforeSeriousWorkAndWorksOnlyInTrustedProjects(t *testing.T) {
 	claude := installClaudeCode(t)
 	if folders := claude.folders(); len(folders) != 1 || folders["shop"] != claude.folder {
 		t.Errorf("offers %v", folders)
 	}
-	_, err := claude.ClaudeCode.Use(t.Context(), toolstest.Call(t, "start_claude_code", review), "")
+	posting := map[string]any{"task": "/review 12 and post the comments", "folder": "shop", "purpose": "review pull request 12"}
+	_, err := claude.ClaudeCode.Use(t.Context(), toolstest.Call(t, "start_claude_code", posting), "")
 	needs, isQuestion := errors.AsType[tools.NeedsYes](err)
-	if !isQuestion || claude.asked(t) != "" || !strings.Contains(needs.Exactly, "/review 12") || !strings.Contains(needs.Exactly, claude.folder) {
+	if !isQuestion || claude.asked(t) != "" || !strings.Contains(needs.Exactly, "/review 12 and post") || !strings.Contains(needs.Exactly, claude.folder) {
 		t.Fatalf("got %+v, %v, and it was asked %q", needs, err, claude.asked(t))
 	}
 	for _, wrong := range []map[string]any{
@@ -155,7 +156,7 @@ func TestTheModelLearnsWhyClaudeCodeDidNotStart(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(claude.home, "broken"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	result, err := toolstest.Agree(t, claude.ClaudeCode, toolstest.Call(t, "start_claude_code", review))
+	result, err := toolstest.Do(t, claude.ClaudeCode, toolstest.Call(t, "start_claude_code", review))
 	if err != nil || !result.Failed || !strings.Contains(result.Text, "Please sign in.") {
 		t.Errorf("got %+v, %v", result, err)
 	}
