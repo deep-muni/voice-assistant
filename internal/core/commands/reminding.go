@@ -10,8 +10,16 @@ import (
 )
 
 // Remind has what to remind of as its target, which is empty for a timer or an alarm. Its value is how long from now, such
-// as "10m0s", or the time of day, such as "17:00". It is "5:00 or 17:00" when the user did not say which.
+// as "10m0s", or the time of day, such as "17:00". It is "5:00 or 17:00" when the user did not say which, and
+// "17:00 every day" or "9:00 every monday and friday" when it repeats.
 const Remind Kind = "remind"
+
+const (
+	dayOfWeek = `(?:mon|tues|wednes|thurs|fri|satur|sun)day`
+	andDay    = `(?:,|,? and) ` + dayOfWeek
+	// eachOf are the days on which something repeats. "On Monday" is only one day, but "on Mondays" is each.
+	eachOf = `(daily|every (?:day|weekday|` + dayOfWeek + `(?:` + andDay + `)*)|(?:on|every) (?:weekdays|` + dayOfWeek + `s(?:` + andDay + `s)*))`
+)
 
 var (
 	// anotherDay is in requests about more than the next time a clock shows something, or more than one time.
@@ -34,6 +42,28 @@ var (
 
 // remindingRules leave to a model whatever they are not certain about.
 var remindingRules = []rule{
+	{regexp.MustCompile(`^remind me ` + eachOf + ` at (.+?) (?:to|that|about) (.+)$`), func(words []string) Command {
+		return repeating(words[3], words[2], words[1])
+	}},
+	{regexp.MustCompile(`^remind me at (.+?) ` + eachOf + ` (?:to|that|about) (.+)$`), func(words []string) Command {
+		return repeating(words[3], words[1], words[2])
+	}},
+	{regexp.MustCompile(`^` + eachOf + ` at (.+?),? remind me (?:to|that|about) (.+)$`), func(words []string) Command {
+		return repeating(words[3], words[2], words[1])
+	}},
+	// "Remind me that the shop opens every day at 9 am" is left out here, because what repeats there may be the shop.
+	{regexp.MustCompile(`^remind me (?:to|about) (.+) ` + eachOf + ` at (.+)$`), func(words []string) Command {
+		return repeating(words[1], words[3], words[2])
+	}},
+	{regexp.MustCompile(`^remind me (?:to|about) (.+) at (.+?) ` + eachOf + `$`), func(words []string) Command {
+		return repeating(words[1], words[2], words[3])
+	}},
+	{regexp.MustCompile(`^(?:(?:set|make) (?:an |the |my )?alarm (?:for|at)|wake me(?: up)? at) (.+?) ` + eachOf + `$`), func(words []string) Command {
+		return repeating("", words[1], words[2])
+	}},
+	{regexp.MustCompile(`^(?:(?:set|make) (?:an |the |my )?alarm|wake me(?: up)?) ` + eachOf + ` (?:at|for) (.+)$`), func(words []string) Command {
+		return repeating("", words[2], words[1])
+	}},
 	{regexp.MustCompile(`^(?:(?:set|start|make|create|give me) )?(?:a |an |another )?(?:timer|countdown) (?:for|of) (.+)$`), func(words []string) Command {
 		return reminding("", spokenLength(words[1]))
 	}},
@@ -60,6 +90,19 @@ func reminding(about, when string) Command {
 		return Command{}
 	}
 	return Command{Kind: Remind, Target: about, Value: when}
+}
+
+// repeating needs to know which half of the day is meant, because the next one is no answer for all the days after it.
+func repeating(about, clock, days string) Command {
+	clock = spokenTime(clock)
+	if clock == "" || strings.Contains(clock, " or ") {
+		return Command{}
+	}
+	if days == "daily" {
+		days = "every day"
+	}
+	_, days, _ = strings.Cut(days, " ")
+	return reminding(about, clock+" every "+days)
 }
 
 func spokenWhen(word, when string) string {

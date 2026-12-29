@@ -30,7 +30,7 @@ Say "Jarvis", then say what you want in your own words. No buttons to find, no c
 
 **You can just keep talking.** After an answer, go on without saying its name again.
 
-**It keeps time for you.** "Set a timer for 10 minutes" or "remind me at 5 pm to call Mom". Reminders survive a restart.
+**It keeps time for you.** "Set a timer for 10 minutes" or "remind me at 5 pm to call Mom", or "every weekday at 9 am" to have it repeated. Reminders survive a restart.
 
 **It remembers what you tell it.** Say "never open links in Edge" or "remember that the dashboard is Grafana" once. It also remembers the commands that worked, and you can read and change all of it.
 
