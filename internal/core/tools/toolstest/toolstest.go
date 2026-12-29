@@ -39,6 +39,16 @@ func Agree(t *testing.T, box tools.Box, call models.Call) (tools.Result, error) 
 	return box.Use(t.Context(), call, needs.Agreement())
 }
 
+// Do uses a tool, and says yes in case it asks.
+func Do(t *testing.T, box tools.Box, call models.Call) (tools.Result, error) {
+	t.Helper()
+	result, err := box.Use(t.Context(), call, "")
+	if needs, isQuestion := errors.AsType[tools.NeedsYes](err); isQuestion {
+		return box.Use(t.Context(), call, needs.Agreement())
+	}
+	return result, err
+}
+
 // Check is the contract of a box: a model can understand what it offers, and a call that makes no sense is explained to
 // the model or turned down, never carried out and never a crash.
 func Check(t *testing.T, box tools.Box) {

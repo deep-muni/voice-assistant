@@ -22,10 +22,12 @@ var (
 	errNotALine         = errors.New("type one line at a time in a terminal, without special characters")
 	errAsksPassword     = errors.New("the terminal asks for a password, which only the user types")
 
-	// movingKeys neither run nor end anything in a terminal.
-	movingKeys = []string{"left", "right", "up", "down", "home", "end", "backspace", "tab", "pageup", "pagedown"}
-	// emptyPrompt is the end of a line where a shell waits for a command and nothing is typed yet.
-	emptyPrompt  = regexp.MustCompile(`[$#%>❯➜λ]$`)
+	// editingKeys neither run nor end anything in a terminal.
+	editingKeys = regexp.MustCompile(`^(?:(?:ctrl\+)?(?:left|right)|up|down|home|end|backspace|delete|space|tab|shift\+tab|pageup|pagedown|ctrl\+[aekluwy])$`)
+	// prompt is where a shell waits for a command, whatever stands behind it.
+	prompt = regexp.MustCompile(`(?:^|[\s~/\])a-zA-Z])[$#%>❯➜λ]+(?:\s|$)|\d[$#>](?:\s|$)`)
+	// asksToGoOn is how a program asks whether it may do something, which can be serious.
+	asksToGoOn   = regexp.MustCompile(`(?i)\?\W*$|[\[(]\s*y(?:es)?\s*/\s*n(?:o)?\b`)
 	asksPassword = regexp.MustCompile(`(?i)(?:password|passphrase|passcode|\bpin\b|token|secret)[^:]*:$`)
 )
 
@@ -77,53 +79,88 @@ func (h *Hands) promptLine(element Element) string {
 	return strings.TrimSpace(lines[len(lines)-1])
 }
 
-// beforeTypingALine asks when a line will run and does more than read. Without a line break at its end, nothing runs yet.
-// Next is the line as it is after typing.
+// standing is what is written behind the prompt in the last line. It is not certain when something else than a shell waits.
+func standing(shown string) (line string, isCertain bool) {
+	found := prompt.FindStringIndex(shown)
+	if found == nil || asksToGoOn.MatchString(shown) {
+		return "", false
+	}
+	return strings.TrimSpace(shown[found[1]:]), true
+}
+
+// beforeTypingALine asks when a line will run and something serious can come of it. Without a line break at its end,
+// nothing runs yet. Next is the line as it is after typing.
 func (h *Hands) beforeTypingALine(element Element, text string) (next typedLine, caution concern, err error) {
 	typed, runs := strings.CutSuffix(text, "\n")
 	if strings.ContainsFunc(typed, unicode.IsControl) {
 		return next, concern{}, errNotALine
 	}
-	prompt := h.promptLine(element)
-	if asksPassword.MatchString(prompt) {
+	shown := h.promptLine(element)
+	if asksPassword.MatchString(shown) {
 		return next, concern{}, errAsksPassword
 	}
 	line := typedLine{h.line.text + typed, h.line.isAll}
+	before, isShell := standing(shown)
 	if h.line.text == "" {
-		line.isAll = emptyPrompt.MatchString(prompt)
+		line.isAll = isShell && before == ""
 	}
 	if runs {
-		caution, err = h.beforeRunning(line)
+		caution, err = h.beforeRunning(line, shown)
 		return typedLine{}, caution, err
 	}
-	if !line.isAll && len([]rune(typed)) <= shortAnswer {
+	if !line.isAll && !isShell && len([]rune(typed)) <= shortAnswer {
 		return line, h.inTerminal("Shall I type “"+typed+"” in the terminal?", typed), nil
 	}
 	return line, concern{}, nil
 }
 
-// beforeRunning is about a line that is typed completely. It is only certain to be all of the line when it began at an
-// empty prompt.
-func (h *Hands) beforeRunning(line typedLine) (concern, error) {
-	question, onlyReads, err := tools.ToRun("run “"+line.text+"” in the terminal", line.text)
-	if err != nil || onlyReads && line.isAll {
+// beforeRunning is about a line that is typed completely. When it did not begin at an empty prompt, what stands there is
+// judged with it.
+func (h *Hands) beforeRunning(line typedLine, shown string) (concern, error) {
+	whole, isCertain := line.text, true
+	if !line.isAll {
+		var before string
+		before, isCertain = standing(shown)
+		whole = before + " " + line.text
+	}
+	purpose := "run “" + line.text + "” in the terminal"
+	question, err := h.rules.ToRun(purpose, whole)
+	if err != nil || question == nil && isCertain {
 		return concern{}, err
+	}
+	if question == nil {
+		return h.inTerminal("Shall I "+purpose+"?", line.text), nil
 	}
 	return h.inTerminal(question.Question, line.text), nil
 }
 
 func (h *Hands) beforeKeyInTerminal(keys string) (concern, error) {
 	switch {
-	case slices.Contains(movingKeys, keys):
+	case editingKeys.MatchString(keys):
 		return concern{}, nil
 	case keys == "enter" && h.line.text != "":
-		return h.beforeRunning(h.line)
+		return h.beforeRunning(h.line, h.promptLine(Element{}))
 	case keys == "enter":
-		prompt := h.promptLine(Element{})
-		question, _, err := tools.ToRun("press Enter in the terminal", prompt)
-		return h.inTerminal(question.Question, "Enter after: "+prompt), err
+		return h.beforeEnter(h.promptLine(Element{}))
 	default:
 		return h.inTerminal("Shall I press "+strings.ReplaceAll(keys, "+", " ")+" in the terminal?", keys), nil
+	}
+}
+
+// beforeEnter is about a line that somebody else typed.
+func (h *Hands) beforeEnter(shown string) (concern, error) {
+	const purpose = "press Enter in the terminal"
+	line, isCertain := standing(shown)
+	question, err := h.rules.ToRun(purpose, line)
+	switch {
+	case err != nil:
+		return concern{}, err
+	case question != nil:
+		return h.inTerminal(question.Question, "Enter after: "+line), nil
+	case !isCertain:
+		return h.inTerminal("Shall I "+purpose+"?", "Enter after: "+shown), nil
+	default:
+		return concern{}, nil
 	}
 }
 

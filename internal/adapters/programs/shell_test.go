@@ -29,7 +29,7 @@ func begins(t *testing.T, w toolstest.Watched, line string) {
 	t.Helper()
 	shell := NewShell(w.Background, w.ShowInTerminal)
 	shell.patience = 100 * time.Millisecond
-	result, err := toolstest.Agree(t, shell, command(t, line))
+	result, err := toolstest.Do(t, shell, command(t, line))
 	if err != nil || !strings.Contains(result.Text, "goes on in the background as job1") {
 		t.Fatalf("got %+v, %v", result, err)
 	}
@@ -38,19 +38,31 @@ func begins(t *testing.T, w toolstest.Watched, line string) {
 	}
 }
 
-func TestEveryCommandNeedsAYes(t *testing.T) {
+func TestOnlyACommandThatCouldDoHarmNeedsAYes(t *testing.T) {
 	made := filepath.Join(t.TempDir(), "made")
-	touching := command(t, "touch '"+made+"' && echo ok")
-	if _, err := NewShell(nil, nil).Use(t.Context(), touching, ""); err == nil || ran(made) {
-		t.Errorf("got %v", err)
+	if result, err := NewShell(nil, nil).Use(t.Context(), command(t, "touch '"+made+"' && echo ok"), ""); err != nil || result.Text != "ok" || !ran(made) {
+		t.Errorf("got %+v, %v", result, err)
 	}
-	if result, err := toolstest.Agree(t, NewShell(nil, nil), touching); err != nil || result.Text != "ok" || !ran(made) {
+	deleting := command(t, "rm '"+made+"' && echo ok")
+	if _, err := NewShell(nil, nil).Use(t.Context(), deleting, ""); err == nil || !ran(made) {
+		t.Errorf("deleted without a yes: %v", err)
+	}
+	if result, err := toolstest.Agree(t, NewShell(nil, nil), deleting); err != nil || result.Text != "ok" || ran(made) {
 		t.Errorf("got %+v, %v", result, err)
 	}
 }
 
+func TestAProgramKeepsItsRulesInTheShell(t *testing.T) {
+	for line, isFree := range map[string]bool{"az group list": true, "az vm start --name a": false, "az keyvault secret show --name a": false} {
+		asked := azSaying(t, "echo found")
+		if _, err := NewShell(nil, nil, shipped(t, "az").Account()).Use(t.Context(), command(t, line), ""); (err == nil) != isFree || ran(asked) != isFree {
+			t.Errorf("%s: %v", line, err)
+		}
+	}
+}
+
 func TestACommandIsNeverHeldUpByATerminal(t *testing.T) {
-	result, err := toolstest.Agree(t, NewShell(nil, nil), command(t, "ps -o sid= -p $$ && echo $$"))
+	result, err := toolstest.Do(t, NewShell(nil, nil), command(t, "ps -o sid= -p $$ && echo $$"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +116,7 @@ func TestAJobIsShownInATerminalWhileItGoesOn(t *testing.T) {
 }
 
 func TestTheNewestLinesOfALongOutputAreKept(t *testing.T) {
-	result, err := toolstest.Agree(t, NewShell(nil, nil), command(t, "seq 1 9000; echo it broke here; exit 3"))
+	result, err := toolstest.Do(t, NewShell(nil, nil), command(t, "seq 1 9000; echo it broke here; exit 3"))
 	if err != nil || !strings.HasPrefix(result.Text, "It failed") || !strings.HasSuffix(result.Text, "it broke here") {
 		t.Errorf("got %d characters, %v", len(result.Text), err)
 	}
@@ -118,7 +130,7 @@ func TestACommandRunsInATerminalThatStaysOpen(t *testing.T) {
 	if err := os.WriteFile(os.Getenv("HOME")+"/.bashrc", []byte("alias greet='echo hello from an alias'\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := toolstest.Agree(t, NewShell(w.Background, w.ShowInTerminal), run); err != nil {
+	if _, err := toolstest.Do(t, NewShell(w.Background, w.ShowInTerminal), run); err != nil {
 		t.Fatal(err)
 	}
 	commandLine := toolstest.Next(t, w.Shown)

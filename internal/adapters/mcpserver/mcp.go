@@ -131,7 +131,7 @@ func (s *Server) Use(ctx context.Context, call models.Call, agreed string) (tool
 	if err := json.Unmarshal(call.Arguments, &arguments); err != nil {
 		return tools.Result{}, fmt.Errorf("%w: unreadable words for %s", tools.ErrMadeUp, call.Tool)
 	}
-	if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
+	if needsYes(tool.Annotations, call) {
 		question := tools.Asking("use "+strings.ReplaceAll(call.Tool, "_", " "), call.Tool+" "+string(call.Arguments))
 		if err := question.Unless(agreed); err != nil {
 			return tools.Result{}, err
@@ -153,6 +153,18 @@ func (s *Server) Use(ctx context.Context, call models.Call, agreed string) (tool
 		}
 	}
 	return tools.Result{Text: tools.Presentable(text.String()), ForModel: true}, nil
+}
+
+// needsYes takes a tool for destructive unless its server says otherwise, which is also how the standard has it.
+func needsYes(hints *mcp.ToolAnnotations, call models.Call) bool {
+	switch {
+	case hints == nil:
+		return true
+	case hints.ReadOnlyHint:
+		return false
+	default:
+		return hints.DestructiveHint == nil || *hints.DestructiveHint || tools.IsRisky(call.Tool+" "+string(call.Arguments))
+	}
 }
 
 func shortened(text string) string {

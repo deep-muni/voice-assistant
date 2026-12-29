@@ -57,9 +57,9 @@ Drag it wherever you like, and it stays there. Point at it to type instead of ta
 
 ![Jarvis asks before it sends a message, and shows two jobs running in the background](.github/images/yes-and-background-work.png)
 
-**Nothing important happens without your yes.** Before Jarvis sends, deletes, pays or changes anything that matters, it shows you exactly what it is about to do and waits. No answer means no.
+**Nothing serious happens without your yes.** Before Jarvis deletes, stops, sends or pays for something, it shows you exactly what it is about to do and waits. No answer means no.
 
-**Simple things just happen.** Looking something up or opening an app needs no permission.
+**Simple things just happen.** Looking something up, running a command or renaming a file needs no permission.
 
 **Your secrets stay secret.** Jarvis never types passwords, hides passwords and keys it comes across, and never looks into your private apps, such as your messages, email and password manager.
 

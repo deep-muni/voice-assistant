@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -36,7 +37,7 @@ type CLISetting struct {
 	Program string `toml:"program"`
 	// About tells the AI model what it is good for.
 	About string `toml:"about"`
-	// Reads are the commands that change nothing. All others need a yes.
+	// Reads are the commands that change nothing for others. All others need a yes.
 	Reads []string `toml:"reads"`
 	// ReadsWith are commands that change nothing as long as they have no other options than these. An option can be
 	// followed by = and a pattern for its value.
@@ -165,6 +166,11 @@ func (c *CLI) Use(ctx context.Context, call models.Call, agreed string) (tools.R
 		return tools.Result{Text: "It took too long and was stopped. It may have been carried out in part.", ForModel: true}, nil
 	}
 	return started.Result(), nil
+}
+
+// Account lets the same rules count when the program is used in a shell or a terminal.
+func (c *CLI) Account() tools.Account {
+	return tools.Account{Name: filepath.Base(c.program), OnlyReads: func(arguments []string) bool { return !c.refuses(arguments) && c.onlyReads(arguments) }}
 }
 
 func (c *CLI) onlyReads(arguments []string) bool {

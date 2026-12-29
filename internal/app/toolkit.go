@@ -26,9 +26,9 @@ type toolkit struct {
 	showInTerminal func(commandLine []string) error
 }
 
-// openToolkit takes no hands where the screen can't be used.
-func openToolkit(settings settings, hands *desktop.Hands, showInTerminal func(commandLine []string) error) (*toolkit, error) {
-	kit := &toolkit{background: tools.NewBackground(showInTerminal), hands: hands, allowed: settings.Tools, showInTerminal: showInTerminal}
+// openToolkit takes what gives it hands, which is nothing where the screen can't be used.
+func openToolkit(settings settings, handsWith func(accounts []tools.Account) *desktop.Hands, showInTerminal func(commandLine []string) error) (*toolkit, error) {
+	kit := &toolkit{background: tools.NewBackground(showInTerminal), allowed: settings.Tools, showInTerminal: showInTerminal}
 	for _, name := range slices.Sorted(maps.Keys(settings.Programs)) {
 		program, err := programs.NewCLI(name, settings.Programs[name])
 		if err != nil {
@@ -43,8 +43,17 @@ func openToolkit(settings settings, hands *desktop.Hands, showInTerminal func(co
 		}
 		kit.servers = append(kit.servers, server)
 	}
+	kit.hands = handsWith(kit.accounts())
 	kit.claudeCode = claudecode.NewClaudeCode(kit.background)
 	return kit, nil
+}
+
+func (k *toolkit) accounts() []tools.Account {
+	all := make([]tools.Account, len(k.programs))
+	for i, program := range k.programs {
+		all[i] = program.Account()
+	}
+	return all
 }
 
 func (k *toolkit) boxes() []tools.Box {
@@ -56,7 +65,7 @@ func (k *toolkit) boxes() []tools.Box {
 		boxes = append(boxes, program)
 	}
 	if k.allowed.Commands {
-		boxes = append(boxes, programs.NewShell(k.background, k.showInTerminal))
+		boxes = append(boxes, programs.NewShell(k.background, k.showInTerminal, k.accounts()...))
 	}
 	if k.allowed.ClaudeCode {
 		boxes = append(boxes, k.claudeCode)

@@ -50,7 +50,7 @@ func TestAnyProgramIsUsedByItsDescriptionAlone(t *testing.T) {
 func TestGitHubIsReadFreelyAndChangedOnlyAfterAYes(t *testing.T) {
 	gh := shipped(t, "gh")
 	for line, want := range map[string]string{
-		"pr list": "runs", "pr view 12 --comments": "runs", "pr diff 12": "runs", "issue view 3": "runs", "search prs --author x": "runs",
+		"pr list": "runs", "pr view 12 --comments": "runs", "pr checkout 12": "runs", "repo clone a/b": "runs", "pr diff 12": "runs", "issue view 3": "runs", "search prs --author x": "runs",
 		"pr merge 12": "asks", "pr review 12 --approve": "asks", "issue comment 3 --body x": "asks", "api repos/a/b": "runs", "api repos/a/b --jq .name": "runs", "api repos/a/b -X GET": "runs",
 		"api repos/a/b -X DELETE": "asks", "api repos/a/b -XDELETE": "asks", "api repos/a/b --method=PATCH": "asks", "api repos/a/b -f x=y": "asks", "api repos/a/b -X GET --method POST": "asks", "api graphql -f query=x": "asks", "repo delete a": "asks",
 		"auth token": "refused", "secret list": "refused", "variable list": "refused", "ssh-key list": "refused",

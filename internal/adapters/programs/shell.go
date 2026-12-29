@@ -20,17 +20,18 @@ import (
 // shellPatience is how long the user waits for a command before it goes on in the background.
 const shellPatience = 15 * time.Second
 
-// Shell runs commands and scripts, after a yes unless they only read.
+// Shell runs commands and scripts, after a yes when something serious can come of them.
 type Shell struct {
 	patience   time.Duration
 	background *tools.Background
 	// show opens a terminal with a command line in it.
-	show func(commandLine []string) error
+	show  func(commandLine []string) error
+	rules tools.Rules
 }
 
-// NewShell keeps what takes long with the other jobs.
-func NewShell(background *tools.Background, show func(commandLine []string) error) *Shell {
-	return &Shell{patience: shellPatience, background: background, show: show}
+// NewShell keeps what takes long with the other jobs. Accounts are the programs that have rules of their own.
+func NewShell(background *tools.Background, show func(commandLine []string) error, accounts ...tools.Account) *Shell {
+	return &Shell{patience: shellPatience, background: background, show: show, rules: tools.Rules{Accounts: accounts}}
 }
 
 // Offers nothing where there is no shell of the kind that Jarvis can judge the commands of.
@@ -40,7 +41,7 @@ func (s *Shell) Offers() []models.Tool {
 	}
 	return []models.Tool{{
 		Name:        "run_command",
-		Description: "Run a command or script in the user's own shell, with their aliases. Looking something up, such as with ls, cat, grep or git log, runs without a question when it is written plainly: whole names of files, no wildcards, brackets, variables or redirects. One that keeps running, such as a server, goes on in the background. When you don't know the command for something, look for it yourself first, such as with alias | grep, before you ask the user. They speak, so a name like startserver reaches you as separate words: look up how it is written. Prefer the tool of a single program (run_ and its name) when there is one.",
+		Description: "Run a command or script in the user's own shell, with their aliases. It runs at once; the user is only asked by itself when it could delete, stop or break something, reaches others or can show passwords. Write it plainly, so that this can be told. One that keeps running, such as a server, goes on in the background. When you don't know the command for something, look for it yourself first, such as with alias | grep, before you ask the user. They speak, so a name like startserver reaches you as separate words: look up how it is written. Prefer the tool of a single program (run_ and its name) when there is one.",
 		Parameters: tools.Object(map[string]any{
 			"command":     map[string]any{"type": "string", "description": "The command line"},
 			"purpose":     map[string]any{"type": "string", "description": tools.PurposeIs},
@@ -59,12 +60,14 @@ func (s *Shell) Use(ctx context.Context, call models.Call, agreed string) (tools
 	if err := json.Unmarshal(call.Arguments, &asked); err != nil || strings.TrimSpace(asked.Command) == "" {
 		return tools.Result{Text: `Nothing was done: "command" has to be the command line as text.`, ForModel: true}, nil
 	}
-	question, onlyReads, err := tools.ToRun(asked.Purpose, asked.Command)
+	question, err := s.rules.ToRun(asked.Purpose, asked.Command)
 	if err != nil {
 		return tools.Result{Text: err.Error(), ForModel: true}, nil
 	}
-	if err := question.Unless(agreed); err != nil && !onlyReads {
-		return tools.Result{}, err
+	if question != nil {
+		if err := question.Unless(agreed); err != nil {
+			return tools.Result{}, err
+		}
 	}
 	if asked.InTerminal {
 		return s.runInTerminal(asked.Command)

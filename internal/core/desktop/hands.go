@@ -61,11 +61,14 @@ type Hands struct {
 	typedIn   Element
 	typed     string
 	line      typedLine
+	rules     tools.Rules
+	agreed    agreement
 }
 
-// NewHands takes the names of apps and websites that Jarvis never looks into.
-func NewHands(screen Screen, nicknames map[string]string, private []string) *Hands {
-	return &Hands{screen: screen, nicknames: nicknames, private: private}
+// NewHands takes the names of apps and websites that Jarvis never looks into, and the programs that have rules of their
+// own when they are used in a terminal.
+func NewHands(screen Screen, nicknames map[string]string, private []string, accounts ...tools.Account) *Hands {
+	return &Hands{screen: screen, nicknames: nicknames, private: private, rules: tools.Rules{Accounts: accounts}}
 }
 
 func (h *Hands) Offers() []models.Tool {
@@ -174,7 +177,7 @@ func (h *Hands) act(ctx context.Context, tool string, asked handCall, agreed str
 		if place != nil {
 			caution = h.beforeClickInside(element, place)
 		}
-		if err := caution.unless(agreed); err != nil {
+		if err := h.allows(caution, element.Name, agreed); err != nil {
 			return "", err
 		}
 		return h.thenLook(ctx, fmt.Sprintf("Clicked %s %q", element.Kind, element.Name), h.screen.Click(ctx, h.window, element, asked.How, place))
@@ -184,7 +187,7 @@ func (h *Hands) act(ctx context.Context, tool string, asked handCall, agreed str
 		} else if isTerminal {
 			return h.typeLine(ctx, element, asked.Text, agreed)
 		}
-		if err := h.beforeTyping(element, asked.Text).unless(agreed); err != nil {
+		if err := h.allows(h.beforeTyping(element, asked.Text), "", agreed); err != nil {
 			return "", err
 		}
 		return h.typeText(ctx, element, asked.Text)
@@ -193,7 +196,7 @@ func (h *Hands) act(ctx context.Context, tool string, asked handCall, agreed str
 	case "see_window":
 		return "Looked.", nil
 	case "draw":
-		if err := h.beforeDrawing(element).unless(agreed); err != nil {
+		if err := h.allows(h.beforeDrawing(element), "", agreed); err != nil {
 			return "", err
 		}
 		return h.draw(ctx, element, asked.Strokes)
@@ -229,7 +232,7 @@ func (h *Hands) press(ctx context.Context, asked, agreed string) (string, error)
 		if err != nil {
 			return "", err
 		}
-		if err := caution.unless(agreed); err != nil {
+		if err := h.allows(caution, h.focused().Name, agreed); err != nil {
 			return "", err
 		}
 	}
@@ -384,7 +387,7 @@ func (h *Hands) typeLine(ctx context.Context, element Element, text, agreed stri
 	if err != nil {
 		return "", err
 	}
-	if err := caution.unless(agreed); err != nil {
+	if err := h.allows(caution, "", agreed); err != nil {
 		return "", err
 	}
 	// The name of a terminal's own window changes with every program, so it can't be found again by its name.
