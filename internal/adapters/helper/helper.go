@@ -121,6 +121,11 @@ func (h *Helper) SwitchDesktop(ctx context.Context, direction string) error {
 	return err
 }
 
+func (h *Helper) ControlMedia(ctx context.Context, change string) error {
+	_, err := h.ask(ctx, request{Action: "media", Value: change})
+	return err
+}
+
 func (h *Helper) ChangeVolume(ctx context.Context, change string) (int, error) {
 	answer, err := h.ask(ctx, request{Action: "volume", Value: change})
 	return answer.Volume, err

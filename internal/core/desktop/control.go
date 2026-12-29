@@ -57,6 +57,8 @@ type System interface {
 	ChangeWallpaper(ctx context.Context) error
 	SwitchDesktop(ctx context.Context, direction string) error
 	ChangeVolume(ctx context.Context, change string) (percent int, err error)
+	// ControlMedia takes pause, play, next or previous, for whatever app plays music or a video.
+	ControlMedia(ctx context.Context, change string) error
 }
 
 const (
@@ -101,6 +103,8 @@ func (c *Control) Do(ctx context.Context, command commands.Command) (string, err
 		return "Done.", c.system.SwitchDesktop(ctx, command.Value)
 	case commands.ChangeVolume:
 		return c.changeVolume(ctx, command.Value)
+	case commands.ControlMedia:
+		return "Done.", c.system.ControlMedia(ctx, command.Value)
 	case commands.ListWindows:
 		return c.listWindows(ctx)
 	default:

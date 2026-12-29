@@ -26,6 +26,7 @@ internal sealed class Actions(Core.Desktop desktop)
         ["microphone"] = (desktop, _) => new Reply { MicrophoneUsers = desktop.Surroundings.MicrophoneUsers() },
         ["played"] = (desktop, request) => new Reply { Played = desktop.Speakers.Played(request.Value) },
         ["volume"] = (desktop, request) => new Reply { Volume = desktop.Surroundings.ChangeVolume(request.Value) },
+        ["media"] = (desktop, request) => Done(() => desktop.Media.Change(request.Value)),
     };
 
     public Reply Run(Request request) =>

@@ -78,6 +78,7 @@ var abilities = map[string]ability{
 	"switch_desktop":   {commands.SwitchDesktop, "Go to the virtual desktop beside this one.", "", "", "direction", "", []string{"next", "previous"}},
 	"go_to_desktop":    {commands.SwitchDesktop, "Go to a virtual desktop, also called a workspace, by its number.", "", "", "number", "", []string{"1", "2", "3", "4", "5", "6", "7", "8", "9"}},
 	"set_volume":       {commands.ChangeVolume, "Set the speaker volume to an exact level. Half is 50 and the highest is 100.", "", "", "percent", "A whole number from 0 to 100", nil},
+	"control_media":    {commands.ControlMedia, "Pause, go on with or skip the music or video that is open, in any app or website. It can't choose what to play.", "", "", "change", "", []string{"pause", "play", "next", "previous"}},
 	"change_volume":    {commands.ChangeVolume, "Make the sound a step louder or quieter, or mute it.", "", "", "change", "", []string{"up", "down", "mute", "unmute"}},
 }
 

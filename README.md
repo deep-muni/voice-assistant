@@ -14,7 +14,7 @@ Say "Jarvis", then say what you want in your own words. No buttons to find, no c
 
 ## What it can do
 
-**Run your desktop.** Open apps and websites, put windows side by side, switch desktops, change the wallpaper, turn the volume up or down.
+**Run your desktop.** Open apps and websites, put windows side by side, switch desktops, change the wallpaper, turn the volume up or down, pause the music.
 
 **Look things up.** The weather, the news, a place on the map, a video to watch. Just ask.
 

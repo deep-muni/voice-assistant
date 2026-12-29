@@ -53,6 +53,24 @@ func TestBothSpellingsOfMaximiseWork(t *testing.T) {
 	expect(t, "minimize this", Command{Kind: Arrange, Target: ThisWindow, Value: "minimise"})
 }
 
+func TestMusicAndVideosAreControlled(t *testing.T) {
+	for change, sentences := range map[string][]string{
+		"pause":    {"pause", "Pause the music.", "pause the video", "pause it", "stop the music", "stop playing", "stop playing music"},
+		"play":     {"resume", "resume the video", "continue playing", "unpause it", "play the music again", "play the video"},
+		"next":     {"next song", "play the next track", "skip this song", "skip to the next video"},
+		"previous": {"previous song", "go back to the last song", "play the previous track again"},
+	} {
+		for _, sentence := range sentences {
+			expect(t, sentence, Command{Kind: ControlMedia, Value: change})
+		}
+	}
+	expect(t, "pause the music and mute", Command{Kind: ControlMedia, Value: "pause"}, Command{Kind: ChangeVolume, Value: "mute"})
+	expect(t, "play music", Command{Kind: SearchWeb, Target: "music", Value: "youtube"})
+	for _, sentence := range []string{"stop", "continue", "next", "skip this", "stop the server", "pause the build", "resume the review"} {
+		expectNotUnderstood(t, sentence)
+	}
+}
+
 func TestTheVolumeCanBeChanged(t *testing.T) {
 	expect(t, "turn the volume up", Command{Kind: ChangeVolume, Value: "up"})
 	expect(t, "turn down the sound", Command{Kind: ChangeVolume, Value: "down"})
