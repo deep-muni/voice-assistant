@@ -25,7 +25,7 @@ func newLaptop(t *testing.T, uname, wsl string) *laptop {
 	// The home has a space and a quote in its name, because those break scripts most easily.
 	home := filepath.Join(t.TempDir(), "some one's home")
 	pc := &laptop{t: t, home: home, jarvis: filepath.Join(home, "code", "jarvis")}
-	pc.environment = []string{"HOME=" + home, "WSL_DISTRO_NAME=" + wsl, "XDG_RUNTIME_DIR=" + home, "PATH=" + filepath.Join(home, "programs") + ":" + os.Getenv("PATH")}
+	pc.environment = []string{"HOME=" + home, "WSL_DISTRO_NAME=" + wsl, "PATH=" + filepath.Join(home, "programs") + ":" + os.Getenv("PATH")}
 	pc.program("programs/uname", "echo "+uname)
 	pc.program("code/jarvis/build/jarvis/jarvis", `echo "Jarvis runs in $(dirname "$0") with [$*]"; echo "[$*]" >> "$HOME/started"`)
 	for _, name := range []string{"bin/background", "platform/start/starter.sh", "platform/start/wsl.sh", "platform/start/linux.sh", "platform/start/macos.sh", "platform/start/windows.ps1", "platform/start/jarvis.ico"} {
@@ -178,5 +178,21 @@ func TestWithoutAWindowJarvisOpensInTheTerminalAndNeverHides(t *testing.T) {
 	}
 	if said, err := pc.run(filepath.Join(pc.jarvis, "bin/background"), "on"); err == nil || !strings.Contains(said, "no window on this system yet") {
 		t.Errorf("on said %q, %v", said, err)
+	}
+}
+
+func TestJarvisStartsOnceWhenLinuxMadeNoFolderForTheSession(t *testing.T) {
+	pc := newLaptop(t, "Linux", "Debian")
+	pc.environment = append(pc.environment, "XDG_RUNTIME_DIR="+filepath.Join(pc.home, "never made"))
+	if said := pc.background("status"); !strings.Contains(said, "Running now: no") {
+		t.Errorf("before it is started: %q", said)
+	}
+	pc.program("code/jarvis/build/jarvis/jarvis", `echo "[$*]" >> "$HOME/started"; "$HOME/code/jarvis/bin/background" status >> "$HOME/seen"; "$HOME/code/jarvis/bin/background" run`)
+	pc.background("run")
+	if started := pc.read("started"); started != "[-voice]\n" {
+		t.Errorf("it started %q", started)
+	}
+	if seen := pc.read("seen"); !strings.Contains(seen, "Running now: yes") {
+		t.Errorf("while it runs: %q", seen)
 	}
 }
