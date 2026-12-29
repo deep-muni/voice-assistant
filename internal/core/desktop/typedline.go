@@ -59,6 +59,8 @@ type typedLine struct {
 	text string
 	// isAll means that nothing else stood in that line before.
 	isAll bool
+	// ran is a whole command that was just entered at a prompt.
+	ran string
 }
 
 // promptLine is the last line in the terminal, as it was read last.
@@ -99,14 +101,17 @@ func (h *Hands) beforeTypingALine(element Element, text string) (next typedLine,
 	if asksPassword.MatchString(shown) {
 		return next, concern{}, errAsksPassword
 	}
-	line := typedLine{h.line.text + typed, h.line.isAll}
+	line := typedLine{text: h.line.text + typed, isAll: h.line.isAll}
 	before, isShell := standing(shown)
 	if h.line.text == "" {
 		line.isAll = isShell && before == ""
 	}
 	if runs {
 		caution, err = h.beforeRunning(line, shown)
-		return typedLine{}, caution, err
+		if line.isAll {
+			next.ran = line.text
+		}
+		return next, caution, err
 	}
 	if !line.isAll && !isShell && len([]rune(typed)) <= shortAnswer {
 		return line, h.inTerminal("Shall I type “"+typed+"” in the terminal?", typed), nil

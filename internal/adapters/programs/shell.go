@@ -36,7 +36,7 @@ func NewShell(background *tools.Background, show func(commandLine []string) erro
 	return &Shell{patience: shellPatience, background: background, show: show, rules: tools.Rules{Accounts: accounts}, worked: func(string, string) {}}
 }
 
-// TellWhatWorked passes on each command that did not fail while the user waited for it.
+// TellWhatWorked passes on each command that did not fail in its first moments, also in a terminal that was opened for it.
 func (s *Shell) TellWhatWorked(worked func(purpose, line string)) { s.worked = worked }
 
 // Offers nothing where there is no shell of the kind that Jarvis can judge the commands of.
@@ -75,7 +75,7 @@ func (s *Shell) Use(ctx context.Context, call models.Call, agreed string) (tools
 		}
 	}
 	if asked.InTerminal {
-		return s.runInTerminal(asked.Command)
+		return s.runInTerminal(asked.Purpose, asked.Command)
 	}
 	command := usersShell(asked.Command)
 	command.Dir, _ = os.UserHomeDir()
@@ -97,14 +97,20 @@ func (s *Shell) Use(ctx context.Context, call models.Call, agreed string) (tools
 	return started.Result(), nil
 }
 
-func (s *Shell) runInTerminal(line string) (tools.Result, error) {
-	commandLine, err := inTerminal(line)
+func (s *Shell) runInTerminal(purpose, line string) (tools.Result, error) {
+	ending := newEnding()
+	commandLine, err := inTerminal(line, ending)
 	if err != nil {
 		return tools.Result{}, err
 	}
 	if err := s.show(commandLine); err != nil {
 		return tools.Result{}, fmt.Errorf("open a terminal: %w", err)
 	}
+	go func() {
+		if didWork(ending, s.patience) {
+			s.worked(purpose, line)
+		}
+	}()
 	return tools.Result{Text: "It was started in a new terminal window, which the user sees. How it goes is only shown there: read that window if you need to know.", ForModel: true}, nil
 }
 

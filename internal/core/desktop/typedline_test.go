@@ -127,3 +127,33 @@ func TestTheTerminalIsReadAgainBeforeALineIsJudged(t *testing.T) {
 		}
 	})
 }
+
+func TestOnlyAWholeCommandThatWasEnteredIsPassedOn(t *testing.T) {
+	const prompt = "~/work\n❯"
+	for name, test := range map[string]struct {
+		shown string
+		typed []string
+		want  []string
+	}{
+		"at once":              {prompt, []string{`npm start\n`}, []string{"npm start"}},
+		"in two parts":         {prompt, []string{`npm`, ` start\n`}, []string{"npm start"}},
+		"not entered":          {prompt, []string{`npm start`}, nil},
+		"after something else": {"~/work\n❯ npm", []string{` start\n`}, nil},
+		"needs a yes":          {prompt, []string{`rm notes\n`}, nil},
+	} {
+		var entered []string
+		hands := NewHands(terminal(test.shown), nil, nil)
+		hands.TellWhatWasEntered(func(line string) { entered = append(entered, line) })
+		synctest.Test(t, func(t *testing.T) {
+			try(t, hands, "read_window", `{}`)
+			for _, text := range test.typed {
+				if _, err := attempt(hands, "type_text", `{"text":"`+text+`"}`, ""); err != nil {
+					asks(t, err)
+				}
+			}
+		})
+		if !slices.Equal(entered, test.want) {
+			t.Errorf("%s: passed on %q, want %q", name, entered, test.want)
+		}
+	}
+}

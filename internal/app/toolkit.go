@@ -59,6 +59,9 @@ func openToolkit(settings settings, handsWith func(accounts []tools.Account) *de
 			return nil, fmt.Errorf("find a place to remember things: %w", err)
 		}
 		kit.memory = memory.New(memoryfile.New(filepath.Join(folder, "jarvis", "memory.toml")), time.Now)
+		if kit.hands != nil {
+			kit.hands.TellWhatWasEntered(kit.memory.Entered)
+		}
 	}
 	return kit, nil
 }

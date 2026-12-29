@@ -128,6 +128,23 @@ func TestACommandThatWorkedIsKnownTheNextTime(t *testing.T) {
 	}
 }
 
+func TestACommandTypedInATerminalIsToldOnceItIsUsedAgain(t *testing.T) {
+	memory := New(&drawer{}, evening)
+	memory.Entered("startshop")
+	if told := memory.Glance(t.Context()); told != "" {
+		t.Errorf("after one use it tells %q", told)
+	}
+	memory.Entered("startshop")
+	if told := memory.Glance(t.Context()); !strings.HasSuffix(told, "\n- typed in a terminal: startshop") {
+		t.Errorf("after two it tells %q", told)
+	}
+	memory.Worked("start the shop", "startshop")
+	memory.Entered("startshop")
+	if told := memory.Glance(t.Context()); !strings.HasSuffix(told, "\n- to start the shop: startshop") {
+		t.Errorf("once its purpose is known it tells %q", told)
+	}
+}
+
 func TestCommandsThatTeachNothingOrHoldASecretAreNotKept(t *testing.T) {
 	store := &drawer{}
 	for _, line := range []string{"ls -la", "alias | grep shop", "TOKEN=abc123 ./ship", "echo a\necho b", "touch " + strings.Repeat("a", longestCommand)} {

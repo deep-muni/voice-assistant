@@ -148,6 +148,57 @@ func TestACommandRunsInATerminalThatStaysOpen(t *testing.T) {
 	}
 }
 
+func TestACommandThatWorkedInATerminalIsToldAbout(t *testing.T) {
+	for _, name := range []string{"bash", "zsh"} {
+		shell, err := exec.LookPath(name)
+		if err != nil {
+			t.Logf("%s is not here", name)
+			continue
+		}
+		for line, isTold := range map[string]bool{"true": true, "sleep 30": true, "false": false, "exit 3": false, "echo 'unclosed": false} {
+			t.Run(name+" "+line, func(t *testing.T) {
+				folder := t.TempDir()
+				// Ubuntu lets zsh prepare its completions at the first start in a new home, which takes long on a busy computer.
+				for variable, value := range map[string]string{"SHELL": shell, "HOME": folder, "ZDOTDIR": folder, "TMPDIR": folder, "skip_global_compinit": "yes"} {
+					t.Setenv(variable, value)
+				}
+				w, told := toolstest.Watch(), make(chan string, 1)
+				starter := NewShell(w.Background, w.ShowInTerminal)
+				starter.patience = 700 * time.Millisecond
+				starter.TellWhatWorked(func(purpose, line string) { told <- purpose + ": " + line })
+				if _, err := starter.Use(t.Context(), toolstest.Call(t, "run_command", map[string]any{"command": line, "purpose": "try it", "in_terminal": true}), ""); err != nil {
+					t.Fatal(err)
+				}
+				commandLine := toolstest.Next(t, w.Shown)
+				terminal := exec.CommandContext(t.Context(), commandLine[0], commandLine[1:]...)
+				terminal.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+				if err := terminal.Start(); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = syscall.Kill(-terminal.Process.Pid, syscall.SIGKILL); _ = terminal.Wait() })
+				for deadline := time.Now().Add(terminalPatience); ; time.Sleep(10 * time.Millisecond) {
+					if left, _ := filepath.Glob(folder + "/jarvis-*.ending"); len(left) == 0 {
+						break
+					}
+					if time.Now().After(deadline) {
+						t.Fatal("nobody noticed how it ended")
+					}
+				}
+				select {
+				case got := <-told:
+					if !isTold || got != "try it: "+line {
+						t.Errorf("told about %q", got)
+					}
+				case <-time.After(100 * time.Millisecond):
+					if isTold {
+						t.Error("nobody was told")
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestOnlyCommandsThatWorkedAreToldAbout(t *testing.T) {
 	w := toolstest.Watch()
 	defer w.Close()

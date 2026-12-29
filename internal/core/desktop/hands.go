@@ -63,13 +63,18 @@ type Hands struct {
 	line      typedLine
 	rules     tools.Rules
 	agreed    agreement
+	// entered is told each whole command that was typed in a terminal.
+	entered func(line string)
 }
 
 // NewHands takes the names of apps and websites that Jarvis never looks into, and the programs that have rules of their
 // own when they are used in a terminal.
 func NewHands(screen Screen, nicknames map[string]string, private []string, accounts ...tools.Account) *Hands {
-	return &Hands{screen: screen, nicknames: nicknames, private: private, rules: tools.Rules{Accounts: accounts}}
+	return &Hands{screen: screen, nicknames: nicknames, private: private, rules: tools.Rules{Accounts: accounts}, entered: func(string) {}}
 }
+
+// TellWhatWasEntered passes on each whole command that was typed in a terminal. How it went is not known.
+func (h *Hands) TellWhatWasEntered(entered func(line string)) { h.entered = entered }
 
 func (h *Hands) Offers() []models.Tool {
 	number := map[string]any{"type": "integer", "description": "Its number from read_window"}
@@ -400,6 +405,10 @@ func (h *Hands) typeLine(ctx context.Context, element Element, text, agreed stri
 	}
 	if !strings.HasSuffix(text, "\n") {
 		return "Typed, but nothing runs before enter is pressed. Press it only when the user wants that.", nil
+	}
+	h.line = typedLine{}
+	if next.ran != "" {
+		h.entered(next.ran)
 	}
 	return h.thenLook(ctx, "Typed and entered", nil)
 }

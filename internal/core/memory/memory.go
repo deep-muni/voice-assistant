@@ -41,7 +41,8 @@ type Kept struct {
 	Commands []Command
 }
 
-// Command is a line that worked in the user's shell.
+// Command is a line that worked in the user's shell. One without a purpose was typed in a terminal, and nobody knows how it
+// went.
 type Command struct {
 	Purpose string
 	Line    string
@@ -164,13 +165,18 @@ func isSame(note string) func(string) bool {
 func onOneLine(text string) string { return strings.Join(strings.Fields(text), " ") }
 
 // Worked keeps a command for the next time. One that only looks something up teaches nothing.
-func (m *Memory) Worked(purpose, line string) {
+func (m *Memory) Worked(purpose, line string) { m.keep(shortened(onOneLine(purpose)), line) }
+
+// Entered keeps a command that was typed in a terminal. It is only told once it was used again, because it may have failed.
+func (m *Memory) Entered(line string) { m.keep("", line) }
+
+func (m *Memory) keep(purpose, line string) {
 	line = strings.TrimSpace(line)
 	if tools.ChangesNothing(line) || tools.HoldsSecret(line) || len(line) > longestCommand || strings.ContainsFunc(line, unicode.IsControl) {
 		return
 	}
 	m.change("", func(kept *Kept) (why string) {
-		kept.count(shortened(onOneLine(purpose)), line, m.now())
+		kept.count(purpose, line, m.now())
 		return ""
 	})
 }
@@ -186,6 +192,7 @@ func (k *Kept) count(purpose, line string, now time.Time) {
 	used := Command{Purpose: purpose, Line: line, Times: 1, Last: now}
 	if known := slices.IndexFunc(k.Commands, func(command Command) bool { return command.Line == line }); known >= 0 {
 		used.Times += k.Commands[known].Times
+		used.Purpose = cmp.Or(purpose, k.Commands[known].Purpose)
 		k.Commands = slices.Delete(k.Commands, known, known+1)
 	}
 	k.Commands = append([]Command{used}, k.mostUsed(mostCommands-1)...)
@@ -223,13 +230,18 @@ func (m *Memory) Wishes() string {
 // Glance tells the commands that are used most.
 func (m *Memory) Glance(context.Context) string {
 	kept := m.kept()
+	kept.Commands = slices.DeleteFunc(kept.Commands, func(command Command) bool { return command.Purpose == "" && command.Times < 2 })
 	if len(kept.Commands) == 0 {
 		return ""
 	}
 	var lines strings.Builder
 	lines.WriteString("Commands that worked before. When the user wants the same again, use that one at once instead of looking for it:")
 	for _, command := range kept.mostUsed(commandsTold) {
-		fmt.Fprintf(&lines, "\n- to %s: %s", command.Purpose, tools.Presentable(command.Line))
+		about := "to " + command.Purpose
+		if command.Purpose == "" {
+			about = "typed in a terminal"
+		}
+		fmt.Fprintf(&lines, "\n- %s: %s", about, tools.Presentable(command.Line))
 	}
 	return lines.String()
 }
